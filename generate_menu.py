@@ -136,14 +136,12 @@ def render(rows, out_path: Path):
     img = Image.new("RGB", (W, H), CREAM)
     d = ImageDraw.Draw(img)
 
-    # 上の飾り線と結び目
-    d.line([(40, 54), (480, 54)], fill=GOLD, width=3)
-    d.line([(600, 54), (1040, 54)], fill=GOLD, width=3)
-    d.line([(40, 66), (470, 66)], fill=GOLD, width=2)
-    d.line([(610, 66), (1040, 66)], fill=GOLD, width=2)
-    for r in (30, 20):
-        d.ellipse([540 - r, 60 - r, 540 + r, 60 + r], outline=GOLD, width=4)
-    diamond(d, 540, 60, 10, GOLD)
+    # 上の飾り線（1本線＋中央に大小3つのひし形）
+    d.line([(40, 60), (470, 60)], fill=GOLD, width=3)
+    d.line([(610, 60), (1040, 60)], fill=GOLD, width=3)
+    diamond(d, 540, 60, 13, GOLD)
+    diamond(d, 500, 60, 7, GOLD)
+    diamond(d, 580, 60, 7, GOLD)
 
     # タイトル
     centered(d, 170, TITLE, fit_font(d, TITLE, 1000, 104), GREEN)
