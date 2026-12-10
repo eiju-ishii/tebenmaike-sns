@@ -1,0 +1,38 @@
+name: メニュー画像を作る（試運転・投稿はしません）
+
+on:
+  # menu.csv を更新（コミット）すると自動で動く
+  push:
+    paths:
+      - menu.csv
+      - generate_menu.py
+  # 「Actions」タブの「Run workflow」ボタンから手動でも動かせる
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ファイルを取得
+        uses: actions/checkout@v4
+
+      - name: Python を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 日本語フォントと Pillow を入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install pillow
+
+      - name: 画像とキャプションを作る
+        run: python generate_menu.py
+
+      - name: できた画像とキャプションを保存（Actions の画面からダウンロードできます）
+        uses: actions/upload-artifact@v4
+        with:
+          name: menu-${{ github.run_number }}
+          path: output/
+          retention-days: 14
