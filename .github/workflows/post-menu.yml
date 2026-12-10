@@ -1,0 +1,69 @@
+name: メニューを作って Instagram に投稿する
+
+# 「Actions」タブの「Run workflow」ボタンから、手動で動かします。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "本当に Instagram に投稿する（オフなら確認だけで、投稿しません）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: ファイルを取得
+        uses: actions/checkout@v4
+
+      - name: Python を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 日本語フォントと Pillow を入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install pillow
+
+      - name: 画像とキャプションを作る
+        run: python generate_menu.py
+
+      - name: 公開用のフォルダを作る
+        run: |
+          mkdir -p site
+          cp output/menu.jpg "site/menu-${{ github.run_id }}.jpg"
+
+      - name: Pages を準備
+        uses: actions/configure-pages@v5
+
+      - name: 公開用フォルダをまとめる
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 画像を公開する
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Instagram に投稿する（または確認だけ）
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+          FILE_NAME: menu-${{ github.run_id }}.jpg
+          DRY_RUN: ${{ inputs.publish && 'false' || 'true' }}
+        run: python post_instagram.py
