@@ -1,7 +1,11 @@
 name: メニューを作って Instagram に投稿する
 
-# 「Actions」タブの「Run workflow」ボタンから、手動で動かします。
+# ・毎週月曜の朝 7:17（日本時間）に、自動で投稿します。
+# ・「Actions」タブの「Run workflow」ボタンから、手動でも動かせます。
+#   （GitHub の時刻は UTC なので、日曜の 22:17 = 月曜の 7:17 です）
 on:
+  schedule:
+    - cron: "17 22 * * 0"
   workflow_dispatch:
     inputs:
       publish:
@@ -65,5 +69,6 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
           FILE_NAME: menu-${{ github.run_id }}.jpg
-          DRY_RUN: ${{ inputs.publish && 'false' || 'true' }}
+          DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.publish) && 'false' || 'true' }}
+          REQUIRE_FRESH_MENU: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
         run: python post_instagram.py
