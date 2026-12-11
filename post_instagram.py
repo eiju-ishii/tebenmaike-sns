@@ -7,7 +7,6 @@
   REQUIRE_FRESH_MENU           : "true" なら menu.csv が今週分でないとき、投稿せずにエラーにします
 トークンの中身は表示しません。
 """
-import csv
 import datetime as dt
 import json
 import os
@@ -52,24 +51,24 @@ def call(method: str, path: str, params: dict | None = None) -> dict:
 
 
 def check_fresh_menu() -> None:
-    """menu.csv の最初の日付が「今日から3日以内」でなければ、投稿せずに止めます。
+    """投稿する週の最初の日付が「今日から3日以内」でなければ、投稿せずに止めます。
 
     先週のメニューを、間違えてもう一度投稿しないための安全策です。
+    投稿する週は generate_menu.py が決め、output/week_start.txt に書いています。
     """
     today = dt.date.fromisoformat(os.environ["TODAY"]) if os.environ.get("TODAY") else dt.datetime.now(ZoneInfo("Asia/Tokyo")).date()
-    with open("menu.csv", encoding="utf-8-sig", newline="") as fh:
-        dates = [dt.date.fromisoformat(r["date"].strip()) for r in csv.DictReader(fh) if r.get("date", "").strip()]
-    if not dates:
-        sys.exit("menu.csv に日付がありません。")
-    first = min(dates)
+    try:
+        first = dt.date.fromisoformat(Path("output/week_start.txt").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        sys.exit("投稿する週の日付を読み取れませんでした（output/week_start.txt）。")
     diff = (first - today).days
     if not 0 <= diff <= 3:
         sys.exit(
             f"今週分のメニューが登録されていないため、投稿しませんでした。"
-            f"（今日: {today} / menu.csv の最初の日付: {first}）"
-            f" menu.csv を今週分に書き換えてから、手動で実行してください。"
+            f"（今日: {today} / 投稿する週の最初の日付: {first}）"
+            f" menu.csv に今週分を追加してから、手動で実行してください。"
         )
-    print(f"menu.csv は今週分です（最初の日付: {first}）。")
+    print(f"今週分のメニューです（最初の日付: {first}）。")
 
 
 def wait_for_image(url: str) -> None:
