@@ -9,12 +9,17 @@ menu.csv の形式（1行目は見出し、日付は YYYY-MM-DD）:
     date,main1,main2
     2026-12-14,鶏肉のピザ風グリル,赤魚の照り焼き
 曜日は日付から自動で決まるので、手で書く必要はありません。
+
+menu.csv には、2週間分以上をまとめて書いても構いません。
+画像にするのは「今日以降で、いちばん近い週（月〜日）」の分だけです。
+過ぎた週は、消さなくても無視されます。
 """
 import csv
 import datetime as dt
 import os
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -231,12 +236,38 @@ def caption(rows) -> str:
     )
 
 
+def today_jst() -> dt.date:
+    """今日の日付（日本時間）。試験用に環境変数 TODAY で上書きできます。"""
+    if os.environ.get("TODAY"):
+        return dt.date.fromisoformat(os.environ["TODAY"])
+    return dt.datetime.now(ZoneInfo("Asia/Tokyo")).date()
+
+
+def select_week(rows, today: dt.date):
+    """今日以降でいちばん近い日が属する週（月〜日）の行だけを返す。"""
+    upcoming = [r for r in rows if r[0] >= today]
+    if not upcoming:
+        sys.exit(
+            f"今日（{today}）以降のメニューが menu.csv にありません。"
+            "次の週のメニューを追加してください。"
+        )
+    monday = upcoming[0][0] - dt.timedelta(days=upcoming[0][0].weekday())
+    sunday = monday + dt.timedelta(days=6)
+    return [r for r in rows if monday <= r[0] <= sunday]
+
+
 def main():
     csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "menu.csv"
-    rows = load_rows(csv_path)
+    all_rows = load_rows(csv_path)
+    rows = select_week(all_rows, today_jst())
     render(rows, OUT_DIR / "menu.jpg")
     (OUT_DIR / "caption.txt").write_text(caption(rows), encoding="utf-8")
-    print(f"作成しました: {OUT_DIR / 'menu.jpg'} / {OUT_DIR / 'caption.txt'}（{len(rows)}日分）")
+    # 投稿前の「今週分かどうか」の確認に使います
+    (OUT_DIR / "week_start.txt").write_text(rows[0][0].isoformat(), encoding="utf-8")
+    print(
+        f"作成しました: {OUT_DIR / 'menu.jpg'} / {OUT_DIR / 'caption.txt'}"
+        f"（{rows[0][0]}〜{rows[-1][0]}、{len(rows)}日分。menu.csv 全体は{len(all_rows)}日分）"
+    )
 
 
 if __name__ == "__main__":
