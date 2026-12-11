@@ -4,8 +4,11 @@
   IG_ACCESS_TOKEN / IG_USER_ID : GitHub の Secrets から渡されます
   PAGE_URL / FILE_NAME         : 公開した画像の場所
   DRY_RUN                      : "true" なら投稿せずに内容の確認だけ行います
+  REQUIRE_FRESH_MENU           : "true" なら menu.csv が今週分でないとき、投稿せずにエラーにします
 トークンの中身は表示しません。
 """
+import csv
+import datetime as dt
 import json
 import os
 import sys
@@ -14,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 VERSION = os.environ.get("GRAPH_VERSION", "v27.0")
 BASE = f"https://graph.facebook.com/{VERSION}"
@@ -47,6 +51,27 @@ def call(method: str, path: str, params: dict | None = None) -> dict:
         sys.exit(f"接続に失敗しました: {e.reason}")
 
 
+def check_fresh_menu() -> None:
+    """menu.csv の最初の日付が「今日から3日以内」でなければ、投稿せずに止めます。
+
+    先週のメニューを、間違えてもう一度投稿しないための安全策です。
+    """
+    today = dt.date.fromisoformat(os.environ["TODAY"]) if os.environ.get("TODAY") else dt.datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    with open("menu.csv", encoding="utf-8-sig", newline="") as fh:
+        dates = [dt.date.fromisoformat(r["date"].strip()) for r in csv.DictReader(fh) if r.get("date", "").strip()]
+    if not dates:
+        sys.exit("menu.csv に日付がありません。")
+    first = min(dates)
+    diff = (first - today).days
+    if not 0 <= diff <= 3:
+        sys.exit(
+            f"今週分のメニューが登録されていないため、投稿しませんでした。"
+            f"（今日: {today} / menu.csv の最初の日付: {first}）"
+            f" menu.csv を今週分に書き換えてから、手動で実行してください。"
+        )
+    print(f"menu.csv は今週分です（最初の日付: {first}）。")
+
+
 def wait_for_image(url: str) -> None:
     """公開した画像が見えるようになるまで待ちます（最大約2分）。"""
     for _ in range(30):
@@ -65,6 +90,8 @@ def wait_for_image(url: str) -> None:
 def main() -> None:
     if not TOKEN or not USER_ID:
         sys.exit("IG_ACCESS_TOKEN と IG_USER_ID を Secrets に登録してください")
+    if os.environ.get("REQUIRE_FRESH_MENU", "false").lower() == "true":
+        check_fresh_menu()
     dry_run = os.environ.get("DRY_RUN", "true").lower() != "false"
     page_url = os.environ.get("PAGE_URL", "").rstrip("/")
     file_name = os.environ.get("FILE_NAME", "menu.jpg")
