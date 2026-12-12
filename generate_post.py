@@ -380,6 +380,131 @@ def draw_title(d, t, title):
         draw_center(d, 540 * S, (cy0 + i * line_h) * S, ln, ft, t["title"])
 
 
+# ---------------------------------------------------------------- 日程表
+TABLE_SEP = ("｜", "|")
+
+
+def is_table_row(line: str) -> bool:
+    return any(sep in line for sep in TABLE_SEP)
+
+
+def split_row(line: str):
+    return [c.strip() for c in line.replace("|", "｜").split("｜")]
+
+
+def _mix(c1, c2, k):
+    return tuple(int(a * (1 - k) + b * k) for a, b in zip(c1, c2))
+
+
+def _dark(c):
+    return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000 < 128
+
+
+def fit_font(d, name, text, max_w, start, minimum=22):
+    size = start
+    while size > minimum:
+        f = font(name, size * S)
+        if d.textlength(text, font=f) <= max_w * S:
+            return f
+        size -= 2
+    return font(name, minimum * S)
+
+
+HOLIDAY_RED = (200, 55, 50)
+SAT_BLUE = (40, 100, 200)
+SUN_RED = (205, 50, 50)
+
+
+def draw_schedule(d, t, body):
+    """本文に「｜」で区切った行があれば、日程表として大きく描く。
+
+    1行目は見出し（いちばん左は空でよい）。2行目からは「日付｜内容｜内容…」。
+    「休」を含むマスは赤、「通常」を含むマスは無地、それ以外（時短など）は色付きで目立たせます。
+    表の後ろに書いた普通の行は、表の下に帯で表示します。
+    """
+    rows = [split_row(ln) for ln in body if ln.strip() and is_table_row(ln)]
+    notes = [ln.strip() for ln in body if ln.strip() and not is_table_row(ln)]
+    n_cols = max(len(r) for r in rows)
+    rows = [r + [""] * (n_cols - len(r)) for r in rows]
+    header, data = rows[0], rows[1:]
+
+    box = (60, 595, 1020, 1235)
+    d.rounded_rectangle(p(*box), radius=32 * S, fill=t["panel"])
+    pad = 24
+    x0, x1 = box[0] + pad, box[2] - pad
+    note_h = 96 if notes else 0
+    y0, y1 = box[1] + pad, box[3] - pad - note_h
+    date_w = 300 if n_cols <= 3 else 230
+    col_w = (x1 - x0 - date_w) / (n_cols - 1)
+    head_h = 78
+    row_h = (y1 - y0 - head_h) / max(len(data), 1)
+
+    head_fill = t["bg"] if _dark(t["bg"]) else t["title"]
+    if not _dark(head_fill):
+        head_fill = t["text"]
+    body_font = t["font_body"]
+    gap = 6
+
+    # 見出し
+    d.rounded_rectangle(p(x0, y0, x1, y0 + head_h - gap), radius=18 * S, fill=head_fill)
+    for i, cell in enumerate(header):
+        if not cell:
+            continue
+        cx = x0 + (date_w / 2 if i == 0 else date_w + col_w * (i - 0.5))
+        w = (date_w if i == 0 else col_w) - 20
+        draw_center(d, cx * S, (y0 + (head_h - gap) / 2) * S, cell, fit_font(d, body_font, cell, w, 40), (255, 255, 255))
+
+    # 日付の行
+    for r, row in enumerate(data):
+        top = y0 + head_h + r * row_h
+        cy = top + (row_h - gap) / 2
+        if r % 2 == 0:
+            d.rounded_rectangle(p(x0, top, x1, top + row_h - gap), radius=14 * S, fill=_mix(t["panel"], t["accent"], 0.10))
+        # 日付（曜日は小さく、土日は色を変える）
+        date = row[0]
+        main, wd = date, ""
+        for open_ in ("（", "("):
+            if open_ in date:
+                main, wd = date.split(open_, 1)
+                wd = "（" + wd.rstrip("）)") + "）"
+                break
+        fm = fit_font(d, "NOTO_SANS", main, date_w * 0.62, 60)
+        fw = font(body_font, 32 * S)
+        mw = d.textlength(main, font=fm) / S
+        # 日付の右端をそろえる（曜日は日付のすぐ右）
+        sx = x0 + date_w * 0.70 - mw
+        l, tt, rr, b = ink_bbox(main, fm)
+        d.text((sx * S, cy * S - (tt + b) / 2), main, font=fm, fill=head_fill)
+        if wd:
+            wcol = SAT_BLUE if "土" in wd else SUN_RED if ("日" in wd or "祝" in wd) else t["text"]
+            l2, t2, r2, b2 = ink_bbox(wd, fw)
+            d.text(((sx + mw) * S, cy * S + (b - tt) / 2 - b2), wd, font=fw, fill=wcol)
+        # 各列のマス
+        for i, cell in enumerate(row[1:], start=1):
+            if not cell:
+                continue
+            cx0 = x0 + date_w + col_w * (i - 1) + 8
+            cx1 = cx0 + col_w - 16
+            ccx = (cx0 + cx1) / 2
+            if "休" in cell:
+                fill, col = HOLIDAY_RED, (255, 255, 255)
+            elif "通常" in cell:
+                fill, col = None, t["text"]
+            else:
+                fill, col = _mix(t["accent"], (255, 255, 255), 0.35), head_fill
+            if fill:
+                d.rounded_rectangle(p(cx0, top + 8, cx1, top + row_h - gap - 8), radius=16 * S, fill=fill)
+            draw_center(d, ccx * S, cy * S, cell, fit_font(d, body_font, cell, cx1 - cx0 - 24, 44), col)
+
+    # 表の下のお知らせ（帯）
+    if notes:
+        text = "　".join(notes)
+        ny0, ny1 = box[3] - pad - note_h + 14, box[3] - pad
+        d.rounded_rectangle(p(x0, ny0, x1, ny1), radius=(ny1 - ny0) / 2 * S, fill=t["accent"])
+        draw_center(d, 540 * S, (ny0 + ny1) / 2 * S, text, fit_font(d, body_font, text, x1 - x0 - 60, 42),
+                    head_fill if not _dark(t["accent"]) else (255, 255, 255))
+
+
 def draw_body(d, t, body):
     # 短い文ばかりなら、折り返さずに収まる大きさで中央揃え。長い文があれば左揃えで折り返す。
     note = t["deco"] == "note"
@@ -444,7 +569,9 @@ def render(post: dict, out_path: Path):
     d.line(p(580, 555, 740, 555), fill=t["accent"], width=4 * S)
     d.ellipse(p(530, 545, 550, 565), fill=t["accent"])
 
-    if post["body"]:
+    if any(is_table_row(ln) for ln in post["body"]):
+        draw_schedule(d, t, post["body"])
+    elif post["body"]:
         draw_body(d, t, post["body"])
 
     # フッター（ロゴ・店名）
