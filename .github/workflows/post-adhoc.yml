@@ -108,7 +108,8 @@ jobs:
 
       - name: Instagram に投稿する
         env:
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN_ADHOC }}
+          # 随時投稿用のトークン（IG_ACCESS_TOKEN_ADHOC）がなければ、日替わり用と同じトークンを使います
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN_ADHOC || secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
           FILE_NAME: post-${{ github.run_id }}.jpg
@@ -116,7 +117,7 @@ jobs:
           REQUIRE_FRESH_MENU: "false"
         run: |
           if [ -z "$IG_ACCESS_TOKEN" ]; then
-            echo "::error::Secrets に IG_ACCESS_TOKEN_ADHOC が登録されていません。"
+            echo "::error::Secrets に IG_ACCESS_TOKEN（または IG_ACCESS_TOKEN_ADHOC）が登録されていません。"
             exit 1
           fi
           python post_instagram.py

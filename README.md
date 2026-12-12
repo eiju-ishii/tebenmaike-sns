@@ -64,7 +64,7 @@ python generate_menu.py
 
 - テーマは 春 / 夏 / 秋 / 冬 / 正月 / 迎春 / お知らせ / 豆知識 / 新商品 から選びます。
 - Canva などで作った画像を使うときは、`images/` に画像をアップロードし、`post.txt` の「画像:」にその場所（例: `images/2026-nenmatsu.png`）を書きます。
-- 投稿には Secrets の `IG_ACCESS_TOKEN_ADHOC` と `IG_USER_ID` を使います。
+- 投稿には日替わりと同じ Secrets（`IG_ACCESS_TOKEN` と `IG_USER_ID`）を使います。随時投稿だけ別のトークンにしたいときは `IG_ACCESS_TOKEN_ADHOC` を登録すると、そちらが優先されます。
 
 | ファイル | 役割 |
 |---|---|
