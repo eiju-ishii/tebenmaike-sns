@@ -83,6 +83,7 @@ THEMES = {
         label="", bg=(250, 244, 230), panel=(255, 255, 255), title=(160, 28, 34),
         text=(60, 40, 35), accent=(196, 156, 72), accent2=(200, 40, 50), foot=(240, 226, 192),
         label_text=(255, 255, 255), head=(160, 28, 34), date=(160, 28, 34), note_text=(120, 20, 25),
+        normal_fill=(214, 234, 208), normal_text=(30, 95, 45),
         font_title="ZenOldMincho-Bold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="shogatsu",
     ),
     "お知らせ": dict(
@@ -295,6 +296,99 @@ def star_burst(d, cx, cy, r_out, r_in, n, color):
     d.polygon(pts, fill=color)
 
 
+# ---------------------------------------------------------------- 正月のイラスト
+PINE = (40, 110, 60)
+PINE_D = (25, 80, 45)
+BAMBOO = (90, 160, 80)
+BAMBOO_D = (60, 125, 60)
+UME = (215, 50, 70)
+GOLD = (196, 156, 72)
+
+
+def pine_sprig(d, cx, cy, r):
+    """松の葉のかたまり（扇形に広がる針葉）。"""
+    for k in range(-6, 7):
+        a = math.radians(-90 + k * 14)
+        d.line(p(cx, cy, cx + math.cos(a) * r, cy + math.sin(a) * r * 0.75), fill=PINE, width=5 * S)
+    d.ellipse(p(cx - r * 0.35, cy - r * 0.25, cx + r * 0.35, cy + r * 0.15), fill=PINE_D)
+
+
+def kadomatsu(img, d, cx, bottom):
+    """門松（竹・松・梅）。cx は中心、bottom は鉢の下端。"""
+    pot_top = bottom - 105
+    # 竹（斜めに切った3本）
+    for dx, h, w in [(-34, 250, 36), (0, 310, 40), (34, 220, 36)]:
+        x0, x1 = cx + dx - w / 2, cx + dx + w / 2
+        top = pot_top - h
+        cut = 34
+        d.polygon(p(x0, top + cut, x1, top, x1, pot_top + 10, x0, pot_top + 10), fill=BAMBOO)
+        d.line(p(x0 + 6, top + cut, x0 + 6, pot_top), fill=BAMBOO_D, width=3 * S)
+        d.polygon(p(x0, top + cut, x1, top, x1 - 6, top + 8, x0 + 4, top + cut + 2), fill=(225, 235, 190))
+        for ny in range(int(top + cut + 70), int(pot_top), 90):  # 節
+            d.line(p(x0, ny, x1, ny), fill=BAMBOO_D, width=3 * S)
+    # 松
+    for sx, sy, r in [(cx - 58, pot_top - 16, 48), (cx + 60, pot_top - 20, 46), (cx, pot_top - 34, 42),
+                      (cx - 34, pot_top - 58, 36), (cx + 36, pot_top - 64, 34)]:
+        pine_sprig(d, sx, sy, r)
+    # 梅
+    for fx, fy, r in [(cx - 72, pot_top - 58, 19), (cx + 76, pot_top - 50, 17), (cx - 8, pot_top - 80, 15)]:
+        flower(d, fx, fy, r, UME, (255, 230, 140))
+    # 鉢（わら巻き）
+    w = 160
+    d.rounded_rectangle(p(cx - w / 2, pot_top, cx + w / 2, bottom), radius=14 * S, fill=(214, 180, 115))
+    for k in range(1, 12):
+        x = cx - w / 2 + k * w / 12
+        d.line(p(x, pot_top + 4, x, bottom - 4), fill=(190, 150, 90), width=2 * S)
+    for yy in (pot_top + 28, bottom - 30):
+        d.rectangle(p(cx - w / 2, yy - 7, cx + w / 2, yy + 7), fill=(120, 80, 40))
+
+
+def kagami_mochi(d, cx, bottom):
+    """鏡餅（三方・紙・餅2段・だいだい）。"""
+    # 三方
+    d.polygon(p(cx - 70, bottom, cx + 70, bottom, cx + 56, bottom - 40, cx - 56, bottom - 40), fill=(215, 175, 110))
+    d.ellipse(p(cx - 16, bottom - 32, cx + 16, bottom - 8), fill=(180, 135, 70))
+    d.rectangle(p(cx - 85, bottom - 58, cx + 85, bottom - 40), fill=(225, 188, 125))
+    # 紙（四方紅）
+    d.polygon(p(cx - 80, bottom - 58, cx, bottom - 82, cx + 80, bottom - 58, cx, bottom - 50), fill=(200, 40, 50))
+    d.polygon(p(cx - 70, bottom - 59, cx, bottom - 77, cx + 70, bottom - 59, cx, bottom - 54), fill=(255, 255, 255))
+    # 餅
+    outline = (215, 205, 190)
+    d.ellipse(p(cx - 72, bottom - 122, cx + 72, bottom - 60), fill=(255, 255, 255), outline=outline, width=3 * S)
+    d.ellipse(p(cx - 54, bottom - 165, cx + 54, bottom - 112), fill=(255, 255, 255), outline=outline, width=3 * S)
+    # だいだい
+    d.ellipse(p(cx - 24, bottom - 200, cx + 24, bottom - 156), fill=(240, 140, 30))
+    d.ellipse(p(cx + 2, bottom - 212, cx + 34, bottom - 194), fill=PINE)
+
+
+def hagoita(img, cx, cy):
+    """羽子板と羽根（少し傾けて置く）。"""
+    L = 300
+    layer = Image.new("RGBA", (L * S, L * S), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    q = lambda *v: [x * S for x in v]
+    m = L / 2
+    # 板
+    ld.rounded_rectangle(q(m - 48, 20, m + 48, 190), radius=22 * S, fill=(160, 28, 34))
+    ld.rounded_rectangle(q(m - 40, 28, m + 40, 182), radius=18 * S, outline=GOLD + (255,), width=3 * S)
+    for k, yy in enumerate(range(60, 180, 34)):  # 金の模様
+        ld.arc(q(m - 26, yy - 20, m + 26, yy + 20), 180, 360, fill=GOLD + (255,), width=3 * S)
+    ld.ellipse(q(m - 18, 34, m + 18, 70), fill=(255, 255, 255, 255))
+    ld.ellipse(q(m - 10, 42, m + 10, 62), fill=UME + (255,))
+    # 柄
+    ld.rounded_rectangle(q(m - 14, 186, m + 14, 270), radius=8 * S, fill=(205, 160, 95))
+    layer = layer.rotate(-22, resample=Image.BICUBIC)
+    img.paste(layer, (int((cx - m - 20) * S), int((cy - m + 10) * S)), layer)
+    # 羽根
+    d = ImageDraw.Draw(img)
+    hx, hy = cx + 70, cy - 70
+    for ang, col in [(-60, (230, 60, 80)), (-90, (60, 150, 90)), (-120, (240, 190, 40))]:
+        a = math.radians(ang)
+        ex, ey = hx + math.cos(a) * 46, hy + math.sin(a) * 46
+        d.polygon(p(hx - 5, hy, ex - 9, ey, ex + 9, ey, hx + 5, hy), fill=col)
+    d.ellipse(p(hx - 11, hy - 4, hx + 11, hy + 18), fill=(30, 25, 25))
+
+
 def decorate(img, d, t):
     a, a2, name = t["accent"], t["accent2"], t["deco"]
     if name == "sakura":
@@ -345,10 +439,10 @@ def decorate(img, d, t):
         # 金の二重の枠
         d.rectangle(p(20, 20, W - 20, H - 20), outline=gold, width=6 * S)
         d.rectangle(p(34, 34, W - 34, H - 34), outline=gold, width=2 * S)
-        # 四隅の梅
-        for cx, cy, r, col in [(78, 78, 46, red), (150, 58, 26, gold), (64, 160, 24, gold),
-                               (W - 78, 78, 46, red), (W - 150, 58, 26, gold), (W - 64, 160, 24, gold)]:
-            flower(d, cx, cy, r, col, (255, 236, 160) if col == red else red)
+        # 正月のイラスト（左に門松、右に鏡餅と羽子板）
+        kadomatsu(img, d, 135, 540)
+        kagami_mochi(d, 940, 268)
+        hagoita(img, 925, 415)
     elif name == "notice":
         d.rectangle(p(0, 0, W, 22), fill=a)
         d.rectangle(p(0, 22, W, 32), fill=a2)
@@ -514,7 +608,8 @@ def draw_schedule(d, t, body, box=(60, 595, 1020, 1235)):
             if "休" in cell:
                 fill, col = HOLIDAY_RED, (255, 255, 255)
             elif "通常" in cell:
-                fill, col = None, t["text"]
+                fill = t.get("normal_fill") or _mix(t["panel"], t["text"], 0.10)
+                col = t.get("normal_text") or t["text"]
             else:
                 fill, col = _mix(t["accent"], (255, 255, 255), 0.35), head_fill
             if fill:
