@@ -54,6 +54,23 @@ python generate_menu.py
 3. トークンは**このリポジトリのファイルや、チャットには書かず**、GitHub の「Settings → Secrets and variables → Actions」に登録する
 4. 最初は「投稿前に人が承認ボタンを押す」形で試し、問題がなければ完全に自動にする
 
+## 随時投稿（お知らせ・豆知識など）
+
+日替わりとは別に、お知らせや豆知識などを好きなときに投稿できます。
+
+1. `post.txt` を開いて書き換え、「Commit changes」を押す（画像だけが自動で作られます。投稿はしません）
+2. 「Actions」タブ →「随時投稿（お知らせ・豆知識など）を Instagram に投稿する」の実行を開き、Artifacts の `post-◯◯` で画像を確認する
+3. よければ同じワークフローの「Run workflow」で「本当に Instagram に投稿する」にチェックを入れて実行する
+
+- テーマは 春 / 夏 / 秋 / 冬 / 正月 / お知らせ / 豆知識 / 新商品 から選びます。
+- 投稿には Secrets の `IG_ACCESS_TOKEN_ADHOC` と `IG_USER_ID` を使います。
+
+| ファイル | 役割 |
+|---|---|
+| `post.txt` | 随時投稿の原稿（テーマ・タイトル・本文・キャプション） |
+| `generate_post.py` | 随時投稿の画像と投稿文を作るプログラム |
+| `.github/workflows/post-adhoc.yml` | 随時投稿の画像作成と投稿の設定 |
+
 ## 注意
 
 - リポジトリは**非公開（Private）**にしておくことをおすすめします。

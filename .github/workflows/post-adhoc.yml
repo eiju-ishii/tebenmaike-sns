@@ -1,0 +1,121 @@
+name: 随時投稿（お知らせ・豆知識など）を Instagram に投稿する
+
+# 使い方
+# 1. post.txt を書き換えて保存（Commit changes）すると、画像だけが自動で作られます（投稿はしません）。
+#    できた画像は、その実行の画面の下「Artifacts」からダウンロードして確認できます。
+# 2. 画像がよければ、「Actions」タブ →このワークフロー →「Run workflow」で
+#    「本当に Instagram に投稿する」にチェックを入れて実行すると、投稿されます。
+on:
+  push:
+    paths:
+      - post.txt
+      - generate_post.py
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "本当に Instagram に投稿する（オフなら画像を作って確認するだけ）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # 画像とキャプションを作る（毎回動きます。投稿はしません）
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ファイルを取得
+        uses: actions/checkout@v4
+
+      - name: Python を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 日本語フォントと Pillow を入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install pillow
+          # テーマ用のフォント（Google Fonts。無料で商用利用できるもの）
+          mkdir -p fonts
+          for f in zenmarugothic/ZenMaruGothic-Bold.ttf \
+                   mplusrounded1c/MPLUSRounded1c-ExtraBold.ttf \
+                   kleeone/KleeOne-SemiBold.ttf \
+                   zenoldmincho/ZenOldMincho-Bold.ttf; do
+            curl -fsSL -o "fonts/$(basename "$f")" "https://raw.githubusercontent.com/google/fonts/main/ofl/$f" \
+              || echo "::warning::フォント $f を取得できませんでした（標準のフォントで作ります）"
+          done
+
+      - name: 画像とキャプションを作る
+        run: python generate_post.py
+
+      - name: できた画像とキャプションを保存（下の Artifacts からダウンロードできます）
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-${{ github.run_number }}
+          path: output/
+          retention-days: 14
+
+  # 「本当に Instagram に投稿する」にチェックを入れて手動実行したときだけ動きます
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: ファイルを取得
+        uses: actions/checkout@v4
+
+      - name: Python を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 作った画像とキャプションを受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: post-${{ github.run_number }}
+          path: output/
+
+      - name: 公開用のフォルダを作る
+        run: |
+          mkdir -p site
+          cp output/post.jpg "site/post-${{ github.run_id }}.jpg"
+
+      - name: Pages を準備
+        uses: actions/configure-pages@v5
+
+      - name: 公開用フォルダをまとめる
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 画像を公開する
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Instagram に投稿する
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN_ADHOC }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+          FILE_NAME: post-${{ github.run_id }}.jpg
+          DRY_RUN: "false"
+          REQUIRE_FRESH_MENU: "false"
+        run: |
+          if [ -z "$IG_ACCESS_TOKEN" ]; then
+            echo "::error::Secrets に IG_ACCESS_TOKEN_ADHOC が登録されていません。"
+            exit 1
+          fi
+          python post_instagram.py
