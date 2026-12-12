@@ -389,6 +389,21 @@ def hagoita(img, cx, cy):
     d.ellipse(p(hx - 11, hy - 4, hx + 11, hy + 18), fill=(30, 25, 25))
 
 
+def stamp(img, draw_fn, src, cx, bottom, height):
+    """draw_fn で透明な紙に描いた絵の src 範囲を切り出し、高さ height に縮めて (cx, bottom) に置く。"""
+    layer = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    draw_fn(layer, ImageDraw.Draw(layer))
+    part = layer.crop(tuple(v * S for v in src))
+    bb = part.getbbox()
+    if not bb:
+        return
+    part = part.crop(bb)
+    h = int(height * S)
+    w = int(part.width * h / part.height)
+    part = part.resize((w, h), Image.LANCZOS)
+    img.paste(part, (int(cx * S - w / 2), int(bottom * S - h)), part)
+
+
 def decorate(img, d, t):
     a, a2, name = t["accent"], t["accent2"], t["deco"]
     if name == "sakura":
@@ -440,9 +455,12 @@ def decorate(img, d, t):
         d.rectangle(p(20, 20, W - 20, H - 20), outline=gold, width=6 * S)
         d.rectangle(p(34, 34, W - 34, H - 34), outline=gold, width=2 * S)
         # 正月のイラスト（左に門松、右に鏡餅と羽子板）
-        kadomatsu(img, d, 135, 540)
-        kagami_mochi(d, 940, 268)
-        hagoita(img, 925, 415)
+        # 大きく描いてから縮めて置く（大きさは高さで指定）
+        stamp(img, lambda im, dd: kadomatsu(im, dd, 150, 560), (20, 110, 280, 565), 140, 515, 190)
+        stamp(img, lambda im, dd: kagami_mochi(dd, 150, 260), (60, 40, 240, 265), 945, 215, 135)
+        stamp(img, lambda im, dd: hagoita(im, 150, 200), (30, 30, 300, 330), 950, 500, 150)
+        flower(d, 80, 80, 34, a2, (255, 236, 160))
+        flower(d, 135, 62, 20, gold, a2)
     elif name == "notice":
         d.rectangle(p(0, 0, W, 22), fill=a)
         d.rectangle(p(0, 22, W, 32), fill=a2)
