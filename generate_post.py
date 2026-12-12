@@ -16,7 +16,7 @@ post.txt の書き方（# で始まる行はメモとして無視されます。
     キャプション:
     （Instagram の文章。改行もそのまま使えます）
 
-・テーマ … 春 / 夏 / 秋 / 冬 / 正月 / お知らせ / 豆知識 / 新商品
+・テーマ … 春 / 夏 / 秋 / 冬 / 正月 / 迎春 / お知らせ / 豆知識 / 新商品
 ・ラベル … 画像のいちばん上に出る小さな札。省略するとテーマに合わせて決まります。
 ・タイトルが長いときは自動で折り返します。改行したい所に「／」を入れても構いません。
 """
@@ -79,6 +79,12 @@ THEMES = {
         label_text=(120, 20, 20),
         font_title="ZenOldMincho-Bold.ttf", font_body="ZenOldMincho-Bold.ttf", deco="newyear",
     ),
+    "迎春": dict(  # 明るい和紙色の正月。ロゴをそのまま置いても映える
+        label="", bg=(250, 244, 230), panel=(255, 255, 255), title=(160, 28, 34),
+        text=(60, 40, 35), accent=(196, 156, 72), accent2=(200, 40, 50), foot=(240, 226, 192),
+        label_text=(255, 255, 255), head=(160, 28, 34), date=(160, 28, 34), note_text=(120, 20, 25),
+        font_title="ZenOldMincho-Bold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="shogatsu",
+    ),
     "お知らせ": dict(
         label="お知らせ", bg=(255, 255, 255), panel=(244, 246, 244), title=(20, 64, 30),
         text=(30, 40, 35), accent=(20, 64, 30), accent2=(209, 105, 82), foot=(233, 216, 170),
@@ -99,7 +105,7 @@ THEMES = {
     ),
 }
 ALIASES = {"spring": "春", "summer": "夏", "autumn": "秋", "fall": "秋", "winter": "冬",
-           "新年": "正月", "お正月": "正月", "notice": "お知らせ", "trivia": "豆知識", "new": "新商品"}
+           "新年": "正月", "お正月": "正月", "正月（明るい）": "迎春", "初春": "迎春", "notice": "お知らせ", "trivia": "豆知識", "new": "新商品"}
 
 # ---------------------------------------------------------------- フォント
 _font_cache = {}
@@ -326,6 +332,23 @@ def decorate(img, d, t):
         for k in range(3):  # 青海波ふうの半円
             r = 70 - k * 20
             d.arc(p(540 - r, 1290 - r, 540 + r, 1290 + r), 180, 360, fill=a, width=4 * S)
+    elif name == "shogatsu":
+        gold, red = a, a2
+        # うすい青海波の地紋
+        light = _mix(t["bg"], gold, 0.22)
+        for row, y in enumerate(range(0, H + 60, 36)):
+            off = 36 if row % 2 else 0
+            for x in range(-72 + off, W + 72, 72):
+                for k in range(3):
+                    r = 36 - k * 11
+                    d.arc(p(x - r, y - r, x + r, y + r), 180, 360, fill=light, width=2 * S)
+        # 金の二重の枠
+        d.rectangle(p(20, 20, W - 20, H - 20), outline=gold, width=6 * S)
+        d.rectangle(p(34, 34, W - 34, H - 34), outline=gold, width=2 * S)
+        # 四隅の梅
+        for cx, cy, r, col in [(78, 78, 46, red), (150, 58, 26, gold), (64, 160, 24, gold),
+                               (W - 78, 78, 46, red), (W - 150, 58, 26, gold), (W - 64, 160, 24, gold)]:
+            flower(d, cx, cy, r, col, (255, 236, 160) if col == red else red)
     elif name == "notice":
         d.rectangle(p(0, 0, W, 22), fill=a)
         d.rectangle(p(0, 22, W, 32), fill=a2)
@@ -436,9 +459,10 @@ def draw_schedule(d, t, body, box=(60, 595, 1020, 1235)):
     head_h = 78
     row_h = (y1 - y0 - head_h) / max(len(data), 1)
 
-    head_fill = t["bg"] if _dark(t["bg"]) else t["title"]
+    head_fill = t.get("head") or (t["bg"] if _dark(t["bg"]) else t["title"])
     if not _dark(head_fill):
         head_fill = t["text"]
+    date_col = t.get("date", head_fill)
     body_font = t["font_body"]
     gap = 6
 
@@ -475,7 +499,7 @@ def draw_schedule(d, t, body, box=(60, 595, 1020, 1235)):
         # 日付の右端をそろえる（曜日は日付のすぐ右）
         sx = x0 + date_w * 0.70 - mw
         l, tt, rr, b = ink_bbox(main, fm)
-        d.text((sx * S, cy * S - (tt + b) / 2), main, font=fm, fill=head_fill)
+        d.text((sx * S, cy * S - (tt + b) / 2), main, font=fm, fill=date_col)
         if wd:
             wcol = SAT_BLUE if "土" in wd else SUN_RED if ("日" in wd or "祝" in wd) else t["text"]
             l2, t2, r2, b2 = ink_bbox(wd, fw)
@@ -503,7 +527,7 @@ def draw_schedule(d, t, body, box=(60, 595, 1020, 1235)):
         ny0, ny1 = box[3] - pad - note_h + 14, box[3] - pad
         d.rounded_rectangle(p(x0, ny0, x1, ny1), radius=(ny1 - ny0) / 2 * S, fill=t["accent"])
         draw_center(d, 540 * S, (ny0 + ny1) / 2 * S, text, fit_font(d, body_font, text, x1 - x0 - 60, 42),
-                    head_fill if not _dark(t["accent"]) else (255, 255, 255))
+                    t.get("note_text") or (head_fill if not _dark(t["accent"]) else (255, 255, 255)))
 
 
 def draw_body(d, t, body):
@@ -580,8 +604,11 @@ def render(post: dict, out_path: Path):
 
     if schedule:
         # 日程表の投稿: フッターを使わず、ロゴを上に大きく置いて、表を下まで広げる
-        paste_logo(img, d, 540, 112, 128)
-        label_y, title_box, line_y = 250, (295, 505), 535
+        paste_logo(img, d, 540, 120, 140, plate=_dark(t["bg"]))
+        if post["label"].strip():
+            label_y, title_box, line_y = 250, (295, 505), 535
+        else:
+            label_y, title_box, line_y = 0, (235, 500), 535
     else:
         label_y, title_box, line_y = 150, (230, 520), 555
 
