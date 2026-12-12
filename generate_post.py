@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+"""随時投稿（お知らせ・豆知識など）の画像(JPEG)とキャプションを post.txt から作る。
+
+使い方:
+    python generate_post.py            # post.txt -> output/post.jpg, output/caption.txt
+    python generate_post.py my.txt     # 別の原稿を使う
+
+post.txt の書き方（# で始まる行はメモとして無視されます。キャプションの中のハッシュタグは残ります）:
+
+    テーマ: 冬
+    ラベル: お知らせ
+    タイトル: 年末年始の営業について
+    本文:
+    12/31（木）は18時までの営業です
+    1/1（金）〜1/3（日）はお休みします
+    キャプション:
+    （Instagram の文章。改行もそのまま使えます）
+
+・テーマ … 春 / 夏 / 秋 / 冬 / 正月 / お知らせ / 豆知識 / 新商品
+・ラベル … 画像のいちばん上に出る小さな札。省略するとテーマに合わせて決まります。
+・タイトルが長いときは自動で折り返します。改行したい所に「／」を入れても構いません。
+"""
+import math
+import os
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+BASE = Path(__file__).resolve().parent
+OUT_DIR = BASE / "output"
+FONT_DIR = Path(os.environ.get("FONT_DIR", BASE / "fonts"))
+
+S = 2                      # 2倍の大きさで描いてから縮小し、線をなめらかにする
+W, H = 1080, 1440
+FOOT_TOP = 1332            # フッター（ロゴ・店名）の上端
+STORES = "グリーンモール店・マルート店"
+
+NOTO_SANS = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc",
+]
+NOTO_SERIF = [
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSerifCJK-Bold.ttc",
+]
+
+# ---------------------------------------------------------------- テーマ
+# 色は (R, G, B)。font_title / font_body はフォントファイル名（fonts/ の中）。
+THEMES = {
+    "春": dict(
+        label="お知らせ", bg=(253, 240, 243), panel=(255, 255, 255), title=(150, 60, 90),
+        text=(90, 55, 65), accent=(232, 140, 165), accent2=(160, 200, 130), foot=(246, 214, 222),
+        label_text=(255, 255, 255),
+        font_title="ZenMaruGothic-Bold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="sakura",
+    ),
+    "夏": dict(
+        label="お知らせ", bg=(232, 246, 250), panel=(255, 255, 255), title=(15, 85, 130),
+        text=(30, 60, 80), accent=(60, 165, 205), accent2=(255, 190, 60), foot=(200, 232, 242),
+        label_text=(255, 255, 255),
+        font_title="MPLUSRounded1c-ExtraBold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="wave",
+    ),
+    "秋": dict(
+        label="お知らせ", bg=(250, 240, 225), panel=(255, 251, 243), title=(130, 55, 25),
+        text=(85, 55, 35), accent=(210, 105, 45), accent2=(200, 160, 40), foot=(236, 212, 180),
+        label_text=(255, 255, 255),
+        font_title="ZenOldMincho-Bold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="leaves",
+    ),
+    "冬": dict(
+        label="お知らせ", bg=(30, 50, 90), panel=(255, 255, 255), title=(255, 255, 255),
+        text=(35, 50, 80), accent=(150, 195, 235), accent2=(255, 255, 255), foot=(215, 228, 242),
+        label_text=(30, 50, 90),
+        font_title="ZenMaruGothic-Bold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="snow",
+    ),
+    "正月": dict(
+        label="謹賀新年", bg=(170, 30, 35), panel=(255, 250, 240), title=(255, 236, 190),
+        text=(110, 25, 25), accent=(215, 175, 90), accent2=(255, 236, 190), foot=(240, 222, 180),
+        label_text=(120, 20, 20),
+        font_title="ZenOldMincho-Bold.ttf", font_body="ZenOldMincho-Bold.ttf", deco="newyear",
+    ),
+    "お知らせ": dict(
+        label="お知らせ", bg=(255, 255, 255), panel=(244, 246, 244), title=(20, 64, 30),
+        text=(30, 40, 35), accent=(20, 64, 30), accent2=(209, 105, 82), foot=(233, 216, 170),
+        label_text=(255, 255, 255),
+        font_title="NOTO_SANS", font_body="NOTO_SANS", deco="notice",
+    ),
+    "豆知識": dict(
+        label="お弁当屋さんの豆知識", bg=(255, 250, 225), panel=(255, 255, 255), title=(75, 60, 40),
+        text=(60, 50, 40), accent=(240, 175, 50), accent2=(120, 170, 120), foot=(245, 228, 170),
+        label_text=(255, 255, 255),
+        font_title="KleeOne-SemiBold.ttf", font_body="KleeOne-SemiBold.ttf", deco="note",
+    ),
+    "新商品": dict(
+        label="NEW 新商品", bg=(255, 214, 70), panel=(255, 255, 255), title=(60, 35, 20),
+        text=(60, 40, 25), accent=(225, 70, 55), accent2=(255, 240, 180), foot=(255, 236, 160),
+        label_text=(255, 255, 255),
+        font_title="MPLUSRounded1c-ExtraBold.ttf", font_body="ZenMaruGothic-Bold.ttf", deco="pop",
+    ),
+}
+ALIASES = {"spring": "春", "summer": "夏", "autumn": "秋", "fall": "秋", "winter": "冬",
+           "新年": "正月", "お正月": "正月", "notice": "お知らせ", "trivia": "豆知識", "new": "新商品"}
+
+# ---------------------------------------------------------------- フォント
+_font_cache = {}
+
+
+def _first_existing(paths):
+    for p_ in paths:
+        if p_ and Path(p_).exists():
+            return p_
+    return None
+
+
+def font(name: str, size: int) -> ImageFont.FreeTypeFont:
+    key = (name, size)
+    if key in _font_cache:
+        return _font_cache[key]
+    path = None
+    if name not in ("NOTO_SANS", "NOTO_SERIF"):
+        f_ = FONT_DIR / name
+        if f_.exists():
+            path = str(f_)
+        else:
+            print(f"注意: フォント {name} が見つからないため、標準のフォントを使います。")
+    if path is None:
+        serif = name == "NOTO_SERIF" or "Mincho" in name
+        path = _first_existing(NOTO_SERIF if serif else NOTO_SANS) or _first_existing(NOTO_SANS)
+    if path is None:
+        sys.exit("日本語フォントが見つかりません。fonts-noto-cjk を入れてください。")
+    f = None
+    if path.endswith(".ttc"):
+        for index in range(10):  # .ttc の中から日本語(JP)の字形を選ぶ
+            try:
+                c = ImageFont.truetype(path, size, index=index)
+            except OSError:
+                break
+            if "JP" in " ".join(c.getname()):
+                f = c
+                break
+    f = f or ImageFont.truetype(path, size)
+    _font_cache[key] = f
+    return f
+
+
+# ---------------------------------------------------------------- 原稿の読み込み
+KEYS = {"テーマ": "theme", "ラベル": "label", "タイトル": "title", "本文": "body", "キャプション": "caption"}
+
+
+def load_post(path: Path) -> dict:
+    if not path.exists():
+        sys.exit(f"{path.name} が見つかりません。")
+    data = {"theme": "", "label": None, "title": "", "body": [], "caption": []}
+    section = None
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.rstrip()
+        if section != "caption" and line.lstrip().startswith("#"):
+            continue  # メモ行（キャプションの中ではハッシュタグなので残す）
+        head = line.replace("：", ":").split(":", 1)
+        k = head[0].strip()
+        if len(head) == 2 and k in KEYS and (section != "caption" or k == "キャプション"):
+            key, value = KEYS[k], head[1].strip()
+            if key in ("body", "caption"):
+                section = key
+                if value:
+                    data[key].append(value)
+            else:
+                section = None
+                data[key] = value
+            continue
+        if section:
+            data[section].append(line)
+
+    theme = ALIASES.get(data["theme"].lower(), data["theme"]) or "お知らせ"
+    if theme not in THEMES:
+        sys.exit(f"テーマ「{data['theme']}」はありません。使えるテーマ: {' / '.join(THEMES)}")
+    data["theme"] = theme
+    if data["label"] is None:
+        data["label"] = THEMES[theme]["label"]
+    if not data["title"]:
+        sys.exit("タイトルが空です。")
+    data["body"] = _trim(data["body"])
+    data["caption"] = "\n".join(_trim(data["caption"])).strip()
+    if not data["caption"]:
+        sys.exit("キャプションが空です。")
+    if len(data["caption"]) > 2200:
+        sys.exit(f"キャプションが長すぎます（{len(data['caption'])}文字。Instagram は2200文字まで）。")
+    return data
+
+
+def _trim(lines):
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+# ---------------------------------------------------------------- 文字の折り返し
+NO_START = set("、。，．・：；？！ー）」』】〉》〕］｝〜ゝゞぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ%)]!?,.")
+NO_END = set("（「『【〈《〔［｛([")
+
+
+def wrap(draw, text: str, f, max_w: float):
+    """日本語を1文字ずつ詰めて折り返す（句読点が行頭に来ないようにする）。"""
+    lines, cur = [], ""
+    for ch in text:
+        if not cur or draw.textlength(cur + ch, font=f) <= max_w:
+            cur += ch
+            continue
+        if ch in NO_START:              # 句読点は前の行にぶら下げる
+            cur += ch
+            continue
+        if cur[-1] in NO_END:           # 開きカッコは次の行へ送る
+            lines.append(cur[:-1])
+            cur = cur[-1] + ch
+            continue
+        lines.append(cur)
+        cur = ch
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def balanced_wrap(draw, text, f, max_w):
+    """行の長さがなるべくそろうように折り返す（最後の行だけ極端に短い、を避ける）。"""
+    n = len(wrap(draw, text, f, max_w))
+    if n <= 1:
+        return [text]
+    target = draw.textlength(text, font=f) / n
+    for k in range(40):
+        lines = wrap(draw, text, f, min(max_w, target * (1 + k * 0.02)))
+        if len(lines) <= n:
+            return lines
+    return wrap(draw, text, f, max_w)
+
+
+def ink_bbox(s, f):
+    pad = 20
+    m = Image.new("L", (int(f.getlength(s)) + pad * 2 + f.size, f.size * 2 + pad * 2), 0)
+    ImageDraw.Draw(m).text((pad, pad), s, font=f, fill=255)
+    l, t, r, b = m.getbbox() or (pad, pad, pad + 1, pad + 1)
+    return l - pad, t - pad, r - pad, b - pad
+
+
+def draw_center(d, cx, cy, s, f, fill):
+    l, t, r, b = ink_bbox(s, f)
+    d.text((cx - (l + r) / 2, cy - (t + b) / 2), s, font=f, fill=fill)
+
+
+# ---------------------------------------------------------------- 飾り
+def p(*v):
+    """1080x1440 の座標を、描画用(2倍)の座標にする。"""
+    return [x * S for x in v]
+
+
+def flower(d, cx, cy, r, color, center):
+    for i in range(5):
+        a = math.radians(i * 72 - 90)
+        x, y = cx + math.cos(a) * r * 0.55, cy + math.sin(a) * r * 0.55
+        d.ellipse(p(x - r * 0.48, y - r * 0.48, x + r * 0.48, y + r * 0.48), fill=color)
+    d.ellipse(p(cx - r * 0.2, cy - r * 0.2, cx + r * 0.2, cy + r * 0.2), fill=center)
+
+
+def leaf(img, cx, cy, size, angle, color):
+    layer = Image.new("RGBA", (size * 2 * S, size * 2 * S), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    w = size * S
+    ld.ellipse([w * 0.55, w * 0.15, w * 1.45, w * 1.85], fill=color + (255,))
+    ld.line([w, w * 0.1, w, w * 1.95], fill=(255, 255, 255, 170), width=max(2, S * 2))
+    layer = layer.rotate(angle, resample=Image.BICUBIC, expand=False)
+    img.paste(layer, (int((cx - size) * S), int((cy - size) * S)), layer)
+
+
+def snowflake(d, cx, cy, r, color, width=3):
+    for i in range(3):
+        a = math.radians(i * 60)
+        dx, dy = math.cos(a) * r, math.sin(a) * r
+        d.line(p(cx - dx, cy - dy, cx + dx, cy + dy), fill=color, width=width * S)
+    d.ellipse(p(cx - r * 0.18, cy - r * 0.18, cx + r * 0.18, cy + r * 0.18), fill=color)
+
+
+def star_burst(d, cx, cy, r_out, r_in, n, color):
+    pts = []
+    for i in range(n * 2):
+        r = r_out if i % 2 == 0 else r_in
+        a = math.radians(i * 180 / n - 90)
+        pts += p(cx + math.cos(a) * r, cy + math.sin(a) * r)
+    d.polygon(pts, fill=color)
+
+
+def decorate(img, d, t):
+    a, a2, name = t["accent"], t["accent2"], t["deco"]
+    if name == "sakura":
+        for cx, cy, r in [(70, 80, 70), (190, 40, 40), (1010, 110, 80), (900, 50, 36),
+                          (40, 1230, 50), (1040, 1250, 62), (960, 1300, 30), (130, 1300, 28)]:
+            flower(d, cx, cy, r, a, (255, 230, 120))
+        for cx, cy in [(300, 95), (780, 70), (60, 640), (1030, 700)]:
+            d.ellipse(p(cx - 10, cy - 6, cx + 10, cy + 6), fill=a)
+    elif name == "wave":
+        d.ellipse(p(900, -80, 1140, 160), fill=a2)
+        for k, col in enumerate([a, (140, 205, 228)]):
+            base = 1260 + k * 30
+            pts = [0, FOOT_TOP * S]
+            for x in range(0, W + 10, 10):
+                pts += p(x, base + math.sin((x / W) * math.pi * 4 + k) * 18)
+            pts += [W * S, FOOT_TOP * S]
+            d.polygon(pts, fill=col)
+    elif name == "leaves":
+        cols = [a, a2, (180, 60, 40)]
+        for i, (cx, cy, sz, ang) in enumerate([(70, 70, 60, 30), (180, 40, 40, -20), (1010, 80, 64, -35),
+                                               (900, 45, 38, 60), (60, 1250, 50, 110), (1020, 1260, 56, -110),
+                                               (930, 1295, 34, 20)]):
+            leaf(img, cx, cy, sz, ang, cols[i % 3])
+    elif name == "snow":
+        for cx, cy, r in [(80, 80, 40), (200, 150, 22), (1000, 90, 46), (880, 170, 20),
+                          (60, 1230, 30), (1020, 1250, 36), (540, 70, 16), (330, 50, 14), (720, 130, 14)]:
+            snowflake(d, cx, cy, r, a2 if r > 25 else a)
+        for cx, cy in [(130, 400), (980, 420), (40, 900), (1050, 950), (420, 1290), (700, 1300)]:
+            d.ellipse(p(cx - 6, cy - 6, cx + 6, cy + 6), fill=a)
+    elif name == "newyear":
+        d.rectangle(p(24, 24, W - 24, FOOT_TOP - 24), outline=a, width=6 * S)
+        d.rectangle(p(40, 40, W - 40, FOOT_TOP - 40), outline=a, width=2 * S)
+        for cx, cy in [(40, 40), (W - 40, 40), (40, FOOT_TOP - 40), (W - 40, FOOT_TOP - 40)]:
+            d.ellipse(p(cx - 18, cy - 18, cx + 18, cy + 18), fill=a)
+        for k in range(3):  # 青海波ふうの半円
+            r = 70 - k * 20
+            d.arc(p(540 - r, 1290 - r, 540 + r, 1290 + r), 180, 360, fill=a, width=4 * S)
+    elif name == "notice":
+        d.rectangle(p(0, 0, W, 22), fill=a)
+        d.rectangle(p(0, 22, W, 32), fill=a2)
+    elif name == "note":
+        cx, cy = 960, 120  # 電球
+        d.ellipse(p(cx - 48, cy - 60, cx + 48, cy + 36), fill=a)
+        d.rectangle(p(cx - 22, cy + 30, cx + 22, cy + 62), fill=(150, 140, 120))
+        for i in range(5):
+            ang = math.radians(-160 + i * 35)
+            d.line(p(cx + math.cos(ang) * 70, cy - 12 + math.sin(ang) * 70,
+                     cx + math.cos(ang) * 92, cy - 12 + math.sin(ang) * 92), fill=a, width=5 * S)
+    elif name == "pop":
+        for y in range(30, FOOT_TOP, 70):
+            for x in range(30 + (35 if (y // 70) % 2 else 0), W, 70):
+                d.ellipse(p(x - 7, y - 7, x + 7, y + 7), fill=a2)
+
+
+# ---------------------------------------------------------------- 描画
+def draw_label(d, t, label):
+    y = 150
+    fl = font(t["font_body"], 44 * S)
+    lw = d.textlength(label, font=fl) / S + 80
+    if t["deco"] == "pop":
+        star_burst(d, 540, y, max(lw / 2 + 40, 150), max(lw / 2 + 10, 125), 18, t["accent"])
+    else:
+        d.rounded_rectangle(p(540 - lw / 2, y - 40, 540 + lw / 2, y + 40), radius=40 * S, fill=t["accent"])
+    draw_center(d, 540 * S, y * S, label, fl, t["label_text"])
+
+
+def draw_title(d, t, title):
+    # まず1行（「／」で区切った所は別の行）に収まる大きさを探し、無理なら行の長さをそろえて折り返す
+    top, bottom = 230, 520
+    parts = [s.strip() for s in title.split("／") if s.strip()]
+    lines, size = None, 110
+    while size >= 78:
+        ft = font(t["font_title"], size * S)
+        if all(d.textlength(s, font=ft) <= 920 * S for s in parts) and len(parts) * size * 1.3 <= bottom - top:
+            lines = parts
+            break
+        size -= 4
+    if lines is None:
+        size = 100
+        while True:
+            ft = font(t["font_title"], size * S)
+            lines = [ln for part in parts for ln in balanced_wrap(d, part, ft, 920 * S)]
+            if len(lines) * size * 1.3 <= bottom - top or size <= 50:
+                break
+            size -= 4
+    line_h = size * 1.3
+    cy0 = (top + bottom) / 2 - line_h * (len(lines) - 1) / 2
+    for i, ln in enumerate(lines):
+        draw_center(d, 540 * S, (cy0 + i * line_h) * S, ln, ft, t["title"])
+
+
+def draw_body(d, t, body):
+    # 短い文ばかりなら、折り返さずに収まる大きさで中央揃え。長い文があれば左揃えで折り返す。
+    note = t["deco"] == "note"
+    box = (70, 590, 1010, 1230) if note else (90, 600, 990, 1220)
+    if not note:
+        d.rounded_rectangle(p(*box), radius=36 * S, fill=t["panel"])
+    inner_w = (box[2] - box[0] - 100) * S
+    avail_h = box[3] - box[1] - 80
+    center, flat = False, None
+    if not note:
+        size = 58
+        while size >= 40:
+            fb = font(t["font_body"], size * S)
+            line_h = size * 1.6
+            if all(d.textlength(s, font=fb) <= inner_w for s in body) and len(body) * line_h <= avail_h:
+                center, flat = True, body
+                break
+            size -= 2
+    if flat is None:
+        size = 50
+        while True:
+            fb = font(t["font_body"], size * S)
+            flat = []
+            for para in body:
+                flat += wrap(d, para, fb, inner_w) if para.strip() else [""]
+            line_h = size * 1.65
+            if len(flat) * line_h <= avail_h or size <= 28:
+                break
+            size -= 2
+    top = (box[1] + box[3]) / 2 - line_h * (len(flat) - 1) / 2
+    if note:  # ノートの罫線を、文字の行に合わせて引く
+        first = top + line_h / 2
+        k = math.floor((first - box[1]) / line_h)
+        y = first - k * line_h
+        while y <= box[3]:
+            d.line(p(box[0], y, box[2], y), fill=(235, 220, 170), width=2 * S)
+            y += line_h
+    for i, ln in enumerate(flat):
+        if not ln:
+            continue
+        yy = (top + i * line_h) * S
+        if center:
+            draw_center(d, 540 * S, yy, ln, fb, t["text"])
+        else:
+            l, tt, r, b = ink_bbox(ln, fb)
+            d.text(((box[0] + 50) * S, yy - (tt + b) / 2), ln, font=fb, fill=t["text"])
+
+
+def render(post: dict, out_path: Path):
+    t = THEMES[post["theme"]]
+    img = Image.new("RGB", (W * S, H * S), t["bg"])
+    d = ImageDraw.Draw(img)
+    decorate(img, d, t)
+    d = ImageDraw.Draw(img)
+
+    if post["label"].strip():
+        draw_label(d, t, post["label"].strip())
+    draw_title(d, t, post["title"])
+
+    # 区切り
+    d.line(p(340, 555, 500, 555), fill=t["accent"], width=4 * S)
+    d.line(p(580, 555, 740, 555), fill=t["accent"], width=4 * S)
+    d.ellipse(p(530, 545, 550, 565), fill=t["accent"])
+
+    if post["body"]:
+        draw_body(d, t, post["body"])
+
+    # フッター（ロゴ・店名）
+    d.rectangle(p(0, FOOT_TOP, W, H), fill=t["foot"])
+    logo_path = BASE / "logo.png"
+    if logo_path.exists():
+        logo = Image.open(logo_path).convert("RGBA")
+        lh = 92 * S
+        logo = logo.resize((int(logo.width * lh / logo.height), lh), Image.LANCZOS)
+        img.paste(logo, (48 * S, FOOT_TOP * S + (H * S - FOOT_TOP * S - lh) // 2), logo)
+    draw_center(d, 710 * S, 1386 * S, STORES, font("NOTO_SANS", 48 * S), (20, 64, 30))
+
+    out = img.resize((W, H), Image.LANCZOS)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(out_path, "JPEG", quality=95)
+
+
+def main():
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "post.txt"
+    post = load_post(src)
+    render(post, OUT_DIR / "post.jpg")
+    (OUT_DIR / "caption.txt").write_text(post["caption"] + "\n", encoding="utf-8")
+    print(f"テーマ: {post['theme']} / タイトル: {post['title']}")
+    print("output/post.jpg と output/caption.txt を作りました。")
+
+
+if __name__ == "__main__":
+    main()
