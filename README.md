@@ -62,7 +62,8 @@ python generate_menu.py
 2. 「Actions」タブ →「随時投稿（お知らせ・豆知識など）を Instagram に投稿する」の実行を開き、Artifacts の `post-◯◯` で画像を確認する
 3. よければ同じワークフローの「Run workflow」で「本当に Instagram に投稿する」にチェックを入れて実行する
 
-- テーマは 春 / 夏 / 秋 / 冬 / 正月 / お知らせ / 豆知識 / 新商品 から選びます。
+- テーマは 春 / 夏 / 秋 / 冬 / 正月 / 迎春 / お知らせ / 豆知識 / 新商品 から選びます。
+- Canva などで作った画像を使うときは、`images/` に画像をアップロードし、`post.txt` の「画像:」にその場所（例: `images/2026-nenmatsu.png`）を書きます。
 - 投稿には Secrets の `IG_ACCESS_TOKEN_ADHOC` と `IG_USER_ID` を使います。
 
 | ファイル | 役割 |

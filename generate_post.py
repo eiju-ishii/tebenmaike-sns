@@ -151,13 +151,13 @@ def font(name: str, size: int) -> ImageFont.FreeTypeFont:
 
 
 # ---------------------------------------------------------------- 原稿の読み込み
-KEYS = {"テーマ": "theme", "ラベル": "label", "タイトル": "title", "本文": "body", "キャプション": "caption"}
+KEYS = {"画像": "image", "テーマ": "theme", "ラベル": "label", "タイトル": "title", "本文": "body", "キャプション": "caption"}
 
 
 def load_post(path: Path) -> dict:
     if not path.exists():
         sys.exit(f"{path.name} が見つかりません。")
-    data = {"theme": "", "label": None, "title": "", "body": [], "caption": []}
+    data = {"image": "", "theme": "", "label": None, "title": "", "body": [], "caption": []}
     section = None
     for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.rstrip()
@@ -184,7 +184,7 @@ def load_post(path: Path) -> dict:
     data["theme"] = theme
     if data["label"] is None:
         data["label"] = THEMES[theme]["label"]
-    if not data["title"]:
+    if not data["title"] and not data["image"]:
         sys.exit("タイトルが空です。")
     data["body"] = _trim(data["body"])
     data["caption"] = "\n".join(_trim(data["caption"])).strip()
@@ -749,12 +749,30 @@ def render(post: dict, out_path: Path):
     out.save(out_path, "JPEG", quality=95)
 
 
+def use_image(src: Path, out_path: Path):
+    """Canva などで作った画像をそのまま投稿用にする（JPEG に変換。縦横比は Instagram の範囲に収める）。"""
+    if not src.exists():
+        sys.exit(f"画像 {src.name} が見つかりません。リポジトリに置いた場所を「画像:」に書いてください。")
+    img = Image.open(src).convert("RGB")
+    ratio = img.width / img.height
+    if not 0.8 <= ratio <= 1.91:  # Instagram のフィード投稿は 4:5〜1.91:1
+        sys.exit(f"画像の縦横比 {img.width}x{img.height} は Instagram に投稿できません（4:5〜1.91:1）。")
+    if img.width > 1440:
+        img = img.resize((1440, round(img.height * 1440 / img.width)), Image.LANCZOS)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, "JPEG", quality=95)
+
+
 def main():
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "post.txt"
     post = load_post(src)
-    render(post, OUT_DIR / "post.jpg")
+    if post["image"]:
+        use_image(BASE / post["image"], OUT_DIR / "post.jpg")
+        print(f"画像: {post['image']} をそのまま使います。")
+    else:
+        render(post, OUT_DIR / "post.jpg")
+        print(f"テーマ: {post['theme']} / タイトル: {post['title']}")
     (OUT_DIR / "caption.txt").write_text(post["caption"] + "\n", encoding="utf-8")
-    print(f"テーマ: {post['theme']} / タイトル: {post['title']}")
     print("output/post.jpg と output/caption.txt を作りました。")
 
 

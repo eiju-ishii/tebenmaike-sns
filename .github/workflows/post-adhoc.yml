@@ -10,6 +10,7 @@ on:
     paths:
       - post.txt
       - generate_post.py
+      - images/**
   workflow_dispatch:
     inputs:
       publish:
