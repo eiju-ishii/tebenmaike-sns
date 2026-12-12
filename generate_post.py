@@ -344,8 +344,7 @@ def decorate(img, d, t):
 
 
 # ---------------------------------------------------------------- 描画
-def draw_label(d, t, label):
-    y = 150
+def draw_label(d, t, label, y=150):
     fl = font(t["font_body"], 44 * S)
     lw = d.textlength(label, font=fl) / S + 80
     if t["deco"] == "pop":
@@ -355,9 +354,8 @@ def draw_label(d, t, label):
     draw_center(d, 540 * S, y * S, label, fl, t["label_text"])
 
 
-def draw_title(d, t, title):
+def draw_title(d, t, title, top=230, bottom=520):
     # まず1行（「／」で区切った所は別の行）に収まる大きさを探し、無理なら行の長さをそろえて折り返す
-    top, bottom = 230, 520
     parts = [s.strip() for s in title.split("／") if s.strip()]
     lines, size = None, 110
     while size >= 78:
@@ -415,7 +413,7 @@ SAT_BLUE = (40, 100, 200)
 SUN_RED = (205, 50, 50)
 
 
-def draw_schedule(d, t, body):
+def draw_schedule(d, t, body, box=(60, 595, 1020, 1235)):
     """本文に「｜」で区切った行があれば、日程表として大きく描く。
 
     1行目は見出し（いちばん左は空でよい）。2行目からは「日付｜内容｜内容…」。
@@ -428,7 +426,6 @@ def draw_schedule(d, t, body):
     rows = [r + [""] * (n_cols - len(r)) for r in rows]
     header, data = rows[0], rows[1:]
 
-    box = (60, 595, 1020, 1235)
     d.rounded_rectangle(p(*box), radius=32 * S, fill=t["panel"])
     pad = 24
     x0, x1 = box[0] + pad, box[2] - pad
@@ -453,6 +450,10 @@ def draw_schedule(d, t, body):
         cx = x0 + (date_w / 2 if i == 0 else date_w + col_w * (i - 0.5))
         w = (date_w if i == 0 else col_w) - 20
         draw_center(d, cx * S, (y0 + (head_h - gap) / 2) * S, cell, fit_font(d, body_font, cell, w, 40), (255, 255, 255))
+    # 見出しの列の間に白い区切り線
+    for i in range(1, n_cols):
+        sx = x0 + date_w + col_w * (i - 1)
+        d.line(p(sx, y0 + 14, sx, y0 + head_h - gap - 14), fill=(255, 255, 255), width=3 * S)
 
     # 日付の行
     for r, row in enumerate(data):
@@ -553,36 +554,55 @@ def draw_body(d, t, body):
             d.text(((box[0] + 50) * S, yy - (tt + b) / 2), ln, font=fb, fill=t["text"])
 
 
+def paste_logo(img, d, cx, cy, height, plate=True):
+    """ロゴを (cx, cy) を中心に置く。plate=True なら白い台紙の上に置いて、どの背景でも見えるようにする。"""
+    logo_path = BASE / "logo.png"
+    if not logo_path.exists():
+        return
+    logo = Image.open(logo_path).convert("RGBA")
+    lh = int(height * S)
+    logo = logo.resize((int(logo.width * lh / logo.height), lh), Image.LANCZOS)
+    lw = logo.width / S
+    if plate:
+        px, py = 34, 18
+        d.rounded_rectangle(p(cx - lw / 2 - px, cy - height / 2 - py, cx + lw / 2 + px, cy + height / 2 + py),
+                            radius=28 * S, fill=(255, 255, 255))
+    img.paste(logo, (int((cx - lw / 2) * S), int((cy - height / 2) * S)), logo)
+
+
 def render(post: dict, out_path: Path):
     t = THEMES[post["theme"]]
     img = Image.new("RGB", (W * S, H * S), t["bg"])
     d = ImageDraw.Draw(img)
     decorate(img, d, t)
     d = ImageDraw.Draw(img)
+    schedule = any(is_table_row(ln) for ln in post["body"])
+
+    if schedule:
+        # 日程表の投稿: フッターを使わず、ロゴを上に大きく置いて、表を下まで広げる
+        paste_logo(img, d, 540, 112, 128)
+        label_y, title_box, line_y = 250, (295, 505), 535
+    else:
+        label_y, title_box, line_y = 150, (230, 520), 555
 
     if post["label"].strip():
-        draw_label(d, t, post["label"].strip())
-    draw_title(d, t, post["title"])
+        draw_label(d, t, post["label"].strip(), label_y)
+    draw_title(d, t, post["title"], *title_box)
 
     # 区切り
-    d.line(p(340, 555, 500, 555), fill=t["accent"], width=4 * S)
-    d.line(p(580, 555, 740, 555), fill=t["accent"], width=4 * S)
-    d.ellipse(p(530, 545, 550, 565), fill=t["accent"])
+    d.line(p(340, line_y, 500, line_y), fill=t["accent"], width=4 * S)
+    d.line(p(580, line_y, 740, line_y), fill=t["accent"], width=4 * S)
+    d.ellipse(p(530, line_y - 10, 550, line_y + 10), fill=t["accent"])
 
-    if any(is_table_row(ln) for ln in post["body"]):
-        draw_schedule(d, t, post["body"])
-    elif post["body"]:
-        draw_body(d, t, post["body"])
-
-    # フッター（ロゴ・店名）
-    d.rectangle(p(0, FOOT_TOP, W, H), fill=t["foot"])
-    logo_path = BASE / "logo.png"
-    if logo_path.exists():
-        logo = Image.open(logo_path).convert("RGBA")
-        lh = 92 * S
-        logo = logo.resize((int(logo.width * lh / logo.height), lh), Image.LANCZOS)
-        img.paste(logo, (48 * S, FOOT_TOP * S + (H * S - FOOT_TOP * S - lh) // 2), logo)
-    draw_center(d, 710 * S, 1386 * S, STORES, font("NOTO_SANS", 48 * S), (20, 64, 30))
+    if schedule:
+        draw_schedule(d, t, post["body"], box=(60, 575, 1020, 1395))
+    else:
+        if post["body"]:
+            draw_body(d, t, post["body"])
+        # フッター（ロゴ・店名）
+        d.rectangle(p(0, FOOT_TOP, W, H), fill=t["foot"])
+        paste_logo(img, d, 48 + 145, (FOOT_TOP + H) / 2, 92, plate=False)
+        draw_center(d, 710 * S, 1386 * S, STORES, font("NOTO_SANS", 48 * S), (20, 64, 30))
 
     out = img.resize((W, H), Image.LANCZOS)
     out_path.parent.mkdir(parents=True, exist_ok=True)
