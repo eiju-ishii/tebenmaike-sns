@@ -13,8 +13,13 @@ menu.csv の形式（1行目は見出し、日付は YYYY-MM-DD）:
 menu.csv には、2週間分以上をまとめて書いても構いません。
 画像にするのは「今日以降で、いちばん近い週（月〜日）」の分だけです。
 過ぎた週は、消さなくても無視されます。
+
+画像の色とイラストは、その週の月曜日の月から季節を選んで自動で変わります。
+    3〜5月=春（桜） 6〜8月=夏（ひまわり・朝顔） 9〜11月=秋（紅葉・いちょう） 12〜2月=冬（椿・雪）
+試しに別の季節で作りたいときは、環境変数 SEASON に spring / summer / autumn / winter / standard を指定します。
 """
 import csv
+import math
 import datetime as dt
 import os
 import sys
@@ -27,12 +32,26 @@ BASE = Path(__file__).resolve().parent
 OUT_DIR = BASE / "output"
 
 W, H = 1080, 1440
-GREEN = (20, 64, 30)          # #14401E 見出し・メニュー文字
-GOLD = (201, 168, 100)        # 飾り線
-SAND = (233, 216, 170)        # #E9D8AA フッター
-CREAM = (251, 245, 230)       # 背景
-CORAL = (209, 105, 82)        # #D16952 曜日の四角・注意書き
 WHITE = (255, 255, 255)
+
+# 季節ごとの色。形は同じで、色とイラストだけを差し替えます。
+#   main   … 見出し・メニュー文字・日付の帯
+#   line   … 飾り線
+#   footer … いちばん下の帯
+#   bg     … 背景
+#   accent … 曜日の四角・注意書き
+THEMES = {
+    "standard": dict(main=(20, 64, 30), line=(201, 168, 100), footer=(233, 216, 170),
+                     bg=(251, 245, 230), accent=(209, 105, 82)),
+    "spring": dict(main=(52, 92, 48), line=(226, 170, 186), footer=(248, 222, 230),
+                   bg=(254, 246, 247), accent=(214, 108, 140)),
+    "summer": dict(main=(14, 72, 104), line=(116, 186, 210), footer=(206, 234, 243),
+                   bg=(246, 251, 252), accent=(226, 132, 30)),
+    "autumn": dict(main=(96, 52, 24), line=(206, 150, 82), footer=(240, 216, 182),
+                   bg=(252, 244, 232), accent=(194, 78, 40)),
+    "winter": dict(main=(26, 54, 96), line=(150, 176, 206), footer=(216, 228, 242),
+                   bg=(247, 250, 253), accent=(184, 50, 62)),
+}
 
 WEEKDAYS = "月火水木金土日"
 NOTE = "※平日のみ　※仕入れ状況等により内容が変わる場合があります"
@@ -107,12 +126,192 @@ def diamond(draw, cx, cy, r, fill):
     draw.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=fill)
 
 
-def rule_with_diamond(draw, y, x0, x1, gap=22):
+def rule_with_diamond(draw, y, x0, x1, color, gap=22):
     """左右の細い線の真ん中にひし形を置いた区切り線。"""
     cx = (x0 + x1) // 2
-    draw.line([(x0, y), (cx - gap, y)], fill=GOLD, width=3)
-    draw.line([(cx + gap, y), (x1, y)], fill=GOLD, width=3)
-    diamond(draw, cx, y, 9, GOLD)
+    draw.line([(x0, y), (cx - gap, y)], fill=color, width=3)
+    draw.line([(cx + gap, y), (x1, y)], fill=color, width=3)
+    diamond(draw, cx, y, 9, color)
+
+
+# ---------------------------------------------------------------- 季節のイラスト
+# 4倍の大きさで描いてから縮めて、線のギザギザをなくします。
+SS = 4
+
+
+def oval(cx, cy, rx, ry, angle, n=40):
+    """傾けただ円の頂点（angle は度。0 で横長）。"""
+    a = math.radians(angle)
+    pts = []
+    for k in range(n):
+        t = 2 * math.pi * k / n
+        x, y = rx * math.cos(t), ry * math.sin(t)
+        pts.append((cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a)))
+    return pts
+
+
+def polar(cx, cy, r, deg):
+    a = math.radians(deg)
+    return cx + r * math.cos(a), cy + r * math.sin(a)
+
+
+def draw_sakura(d, cx, cy, r, rot=0, color=(244, 170, 192), center=(214, 96, 128)):
+    for k in range(5):
+        ang = rot - 90 + 72 * k
+        px, py = polar(cx, cy, r * 0.52, ang)
+        d.polygon(oval(px, py, r * 0.5, r * 0.36, ang), fill=color)
+        # 花びらの先の切れ込み
+        tx, ty = polar(cx, cy, r * 1.04, ang)
+        lx, ly = polar(tx, ty, r * 0.2, ang + 150)
+        rx_, ry_ = polar(tx, ty, r * 0.2, ang - 150)
+        d.polygon([(tx, ty), (lx, ly), polar(cx, cy, r * 0.84, ang), (rx_, ry_)], fill=(0, 0, 0, 0))
+    d.ellipse([cx - r * 0.17, cy - r * 0.17, cx + r * 0.17, cy + r * 0.17], fill=center)
+    for k in range(5):
+        ang = rot - 54 + 72 * k
+        x, y = polar(cx, cy, r * 0.3, ang)
+        d.line([(cx, cy), (x, y)], fill=center, width=max(2, int(r * 0.04)))
+        d.ellipse([x - r * 0.05, y - r * 0.05, x + r * 0.05, y + r * 0.05], fill=center)
+
+
+def draw_petal(d, cx, cy, r, ang, color=(244, 170, 192)):
+    d.polygon(oval(cx, cy, r, r * 0.6, ang), fill=color)
+
+
+def draw_sunflower(d, cx, cy, r):
+    for k in range(18):
+        ang = 20 * k
+        px, py = polar(cx, cy, r * 0.68, ang)
+        d.polygon(oval(px, py, r * 0.36, r * 0.13, ang), fill=(246, 192, 38))
+    for k in range(18):
+        ang = 20 * k + 10
+        px, py = polar(cx, cy, r * 0.62, ang)
+        d.polygon(oval(px, py, r * 0.32, r * 0.12, ang), fill=(236, 164, 24))
+    d.ellipse([cx - r * 0.38, cy - r * 0.38, cx + r * 0.38, cy + r * 0.38], fill=(118, 72, 30))
+    for k in range(14):
+        x, y = polar(cx, cy, r * 0.2 + (k % 3) * r * 0.05, k * 51)
+        d.ellipse([x - r * 0.035, y - r * 0.035, x + r * 0.035, y + r * 0.035], fill=(84, 48, 18))
+
+
+def draw_asagao(d, cx, cy, r, color=(98, 112, 214)):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color)
+    star = []
+    for k in range(10):
+        rr = r * (0.62 if k % 2 == 0 else 0.22)
+        star.append(polar(cx, cy, rr, -90 + 36 * k))
+    d.polygon(star, fill=(236, 240, 255))
+    d.ellipse([cx - r * 0.16, cy - r * 0.16, cx + r * 0.16, cy + r * 0.16], fill=(255, 255, 255))
+
+
+def draw_leaf(d, cx, cy, r, ang, color):
+    """細長い葉（ang の向きに伸びる）。"""
+    px, py = polar(cx, cy, r * 0.5, ang)
+    d.polygon(oval(px, py, r * 0.55, r * 0.22, ang), fill=color)
+
+
+def draw_momiji(d, cx, cy, r, rot=0, color=(214, 70, 44)):
+    lobes = [(0, 1.0), (-42, 0.92), (42, 0.92), (-86, 0.7), (86, 0.7), (-128, 0.38), (128, 0.38)]
+    for off, L in lobes:
+        ang = rot - 90 + off
+        tip = polar(cx, cy, r * L, ang)
+        l = polar(cx, cy, r * L * 0.45, ang - 17)
+        rr = polar(cx, cy, r * L * 0.45, ang + 17)
+        d.polygon([(cx, cy), l, tip, rr], fill=color)
+    d.ellipse([cx - r * 0.2, cy - r * 0.2, cx + r * 0.2, cy + r * 0.2], fill=color)
+    end = polar(cx, cy, r * 0.55, rot + 90)
+    d.line([(cx, cy), end], fill=color, width=max(2, int(r * 0.07)))
+
+
+def draw_ginkgo(d, cx, cy, r, rot=0, color=(236, 186, 40)):
+    # 扇形（上の真ん中に小さな切れ込み）
+    box = [cx - r, cy - r, cx + r, cy + r]
+    d.pieslice(box, rot - 90 - 62, rot - 90 - 3, fill=color)
+    d.pieslice(box, rot - 90 + 3, rot - 90 + 62, fill=color)
+    d.ellipse([cx - r * 0.12, cy - r * 0.12, cx + r * 0.12, cy + r * 0.12], fill=color)
+    end = polar(cx, cy, r * 0.5, rot + 90)
+    d.line([(cx, cy), end], fill=color, width=max(2, int(r * 0.08)))
+
+
+def draw_tsubaki(d, cx, cy, r, rot=0):
+    for ang in (rot + 200, rot + 330):
+        draw_leaf(d, cx, cy, r * 1.35, ang, (54, 104, 62))
+    for k in range(5):
+        px, py = polar(cx, cy, r * 0.45, rot - 90 + 72 * k)
+        d.ellipse([px - r * 0.55, py - r * 0.55, px + r * 0.55, py + r * 0.55], fill=(196, 40, 58))
+    for k in range(5):
+        px, py = polar(cx, cy, r * 0.45, rot - 54 + 72 * k)
+        d.line([(cx, cy), (px, py)], fill=(168, 28, 46), width=max(2, int(r * 0.04)))
+    d.ellipse([cx - r * 0.3, cy - r * 0.3, cx + r * 0.3, cy + r * 0.3], fill=(250, 212, 70))
+    d.ellipse([cx - r * 0.14, cy - r * 0.14, cx + r * 0.14, cy + r * 0.14], fill=(240, 236, 200))
+
+
+def draw_snow(d, cx, cy, r, color=(150, 184, 222)):
+    w = max(2, int(r * 0.12))
+    for k in range(6):
+        ang = -90 + 60 * k
+        end = polar(cx, cy, r, ang)
+        d.line([(cx, cy), end], fill=color, width=w)
+        bx, by = polar(cx, cy, r * 0.58, ang)
+        for side in (-45, 45):
+            d.line([(bx, by), polar(bx, by, r * 0.32, ang + side)], fill=color, width=w)
+    d.ellipse([cx - w, cy - w, cx + w, cy + w], fill=color)
+
+
+def corner_motifs(season, mirror):
+    """左上の飾り（mirror=True で右上用に左右反転）。座標は 1 倍のときの値。"""
+    def X(x):
+        return W - x if mirror else x
+    flip = -1 if mirror else 1
+    if season == "spring":
+        return [
+            lambda d: draw_sakura(d, X(86) * SS, 168 * SS, 58 * SS, rot=10 * flip),
+            lambda d: draw_sakura(d, X(158) * SS, 96 * SS, 30 * SS, rot=-20 * flip, color=(248, 196, 210)),
+            lambda d: draw_petal(d, X(32) * SS, 94 * SS, 12 * SS, 30 * flip),
+            lambda d: draw_petal(d, X(176) * SS, 222 * SS, 10 * SS, -40 * flip, (248, 196, 210)),
+        ]
+    if season == "summer":
+        return [
+            lambda d: draw_leaf(d, X(86) * SS, 168 * SS, 70 * SS, 130 if mirror else 50, (78, 146, 64)),
+            lambda d: draw_sunflower(d, X(86) * SS, 160 * SS, 60 * SS),
+            lambda d: draw_asagao(d, X(160) * SS, 92 * SS, 27 * SS),
+            lambda d: draw_asagao(d, X(30) * SS, 86 * SS, 15 * SS, (184, 108, 196)),
+        ]
+    if season == "autumn":
+        return [
+            lambda d: draw_momiji(d, X(86) * SS, 166 * SS, 62 * SS, rot=-14 * flip),
+            lambda d: draw_ginkgo(d, X(160) * SS, 98 * SS, 30 * SS, rot=24 * flip),
+            lambda d: draw_momiji(d, X(30) * SS, 90 * SS, 18 * SS, rot=30 * flip, color=(232, 132, 44)),
+        ]
+    if season == "winter":
+        return [
+            lambda d: draw_tsubaki(d, X(88) * SS, 168 * SS, 46 * SS, rot=8 * flip),
+            lambda d: draw_snow(d, X(160) * SS, 94 * SS, 24 * SS),
+            lambda d: draw_snow(d, X(30) * SS, 92 * SS, 13 * SS),
+            lambda d: draw_snow(d, X(178) * SS, 214 * SS, 10 * SS),
+        ]
+    return []
+
+
+def paste_illustrations(img, season):
+    motifs = corner_motifs(season, False) + corner_motifs(season, True)
+    if not motifs:
+        return
+    layer = Image.new("RGBA", (W * SS, 270 * SS), (0, 0, 0, 0))
+    for m in motifs:
+        sub = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+        m(ImageDraw.Draw(sub))
+        layer.alpha_composite(sub)
+    layer = layer.resize((W, 270), Image.LANCZOS)
+    img.paste(layer, (0, 0), layer)
+
+
+def season_of(d: dt.date) -> str:
+    if os.environ.get("SEASON"):
+        s = os.environ["SEASON"].strip().lower()
+        if s not in THEMES:
+            sys.exit(f"SEASON は {' / '.join(THEMES)} のどれかにしてください（{s!r}）")
+        return s
+    return {3: "spring", 4: "spring", 5: "spring", 6: "summer", 7: "summer", 8: "summer",
+            9: "autumn", 10: "autumn", 11: "autumn"}.get(d.month, "winter")
 
 
 def load_rows(csv_path: Path):
@@ -137,36 +336,48 @@ def fmt_date(d: dt.date) -> str:
     return f"{d.month}/{d.day}（{WEEKDAYS[d.weekday()]}）"
 
 
-def render(rows, out_path: Path):
-    img = Image.new("RGB", (W, H), CREAM)
+def render(rows, out_path: Path, season: str = "standard"):
+    t = THEMES[season]
+    MAIN, LINE, FOOT, BG, ACC = t["main"], t["line"], t["footer"], t["bg"], t["accent"]
+    img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
 
-    # 上の飾り線（1本線＋中央に大小3つのひし形）
-    d.line([(40, 60), (470, 60)], fill=GOLD, width=3)
-    d.line([(610, 60), (1040, 60)], fill=GOLD, width=3)
-    diamond(d, 540, 60, 13, GOLD)
-    diamond(d, 500, 60, 7, GOLD)
-    diamond(d, 580, 60, 7, GOLD)
+    if season == "standard":
+        # 上の飾り線（1本線＋中央に大小3つのひし形）
+        d.line([(40, 60), (470, 60)], fill=LINE, width=3)
+        d.line([(610, 60), (1040, 60)], fill=LINE, width=3)
+        title_w = 1000
+    else:
+        # 季節版：両端にイラストを置くので、飾り線とタイトルを少し内側に寄せる
+        d.line([(220, 60), (470, 60)], fill=LINE, width=3)
+        d.line([(610, 60), (860, 60)], fill=LINE, width=3)
+        paste_illustrations(img, season)
+        d = ImageDraw.Draw(img)
+        title_w = 720
+    diamond(d, 540, 60, 13, LINE)
+    diamond(d, 500, 60, 7, LINE)
+    diamond(d, 580, 60, 7, LINE)
 
     # タイトル
-    centered(d, 170, TITLE, fit_font(d, TITLE, 1000, 104), GREEN)
+    centered(d, 165, TITLE, fit_font(d, TITLE, title_w, 104), MAIN)
 
     # 日付の帯
-    d.rounded_rectangle([62, 252, 1018, 378], radius=22, fill=GREEN)
+    d.rounded_rectangle([62, 252, 1018, 378], radius=22, fill=MAIN)
     first, last = rows[0][0], rows[-1][0]
     date_s = f"{first.month}/{first.day}（{WEEKDAYS[first.weekday()]}）〜{last.month}/{last.day}（{WEEKDAYS[last.weekday()]}）"
     centered(d, 315, date_s, fit_font(d, date_s, 900, 72), WHITE)
 
     # サブタイトル（両脇に細い線）
-    centered(d, 423, SUBTITLE, font(59), GREEN)
-    d.line([(40, 423), (190, 423)], fill=GOLD, width=3)
-    d.line([(890, 423), (1040, 423)], fill=GOLD, width=3)
+    centered(d, 423, SUBTITLE, font(59), MAIN)
+    d.line([(40, 423), (190, 423)], fill=LINE, width=3)
+    d.line([(890, 423), (1040, 423)], fill=LINE, width=3)
 
     # 曜日ごとの行（行数が変わっても全体の高さ 485〜1230 に収める）
     top, bottom = 485, 1232
     n = len(rows)
     row_h = (bottom - top) / n
-    f_dow = font(66)
+    f_date = font(30)
+    f_dow = font(54)
     # メニュー文字の大きさは全行で同じにする（いちばん長い行が収まる大きさに合わせる）
     size = 46
     all_lines = [s for _, m1, m2 in rows for s in (m1, m2) if s]
@@ -177,32 +388,34 @@ def render(rows, out_path: Path):
     for i, (day, m1, m2) in enumerate(rows):
         y0 = top + i * row_h
         cy = y0 + row_h / 2 - 12
-        # 曜日の四角
-        d.rounded_rectangle([41, cy - 55, 167, cy + 55], radius=10, fill=CORAL)
-        centered(d, cy, WEEKDAYS[day.weekday()], f_dow, WHITE, cx=104)
+        # 日付と曜日の四角（上に日付、下に曜日）
+        d.rounded_rectangle([41, cy - 55, 167, cy + 55], radius=10, fill=ACC)
+        centered(d, cy - 27, f"{day.month}/{day.day}", fit_font(d, f"{day.month}/{day.day}", 112, 32), WHITE, cx=104)
+        d.line([(60, cy - 4), (148, cy - 4)], fill=WHITE, width=2)
+        centered(d, cy + 25, WEEKDAYS[day.weekday()], f_dow, WHITE, cx=104)
         # メニュー
         lines = [s for s in (m1, m2) if s]
         start = cy - gap * (len(lines) - 1) / 2
         for j, s in enumerate(lines):
-            left, t, r_, b = d.textbbox((0, 0), s, font=f_menu)
-            d.text((190, start + j * gap - (t + b) / 2), s, font=f_menu, fill=GREEN)
+            left, t_, r_, b = d.textbbox((0, 0), s, font=f_menu)
+            d.text((190, start + j * gap - (t_ + b) / 2), s, font=f_menu, fill=MAIN)
         if i < n - 1:
-            rule_with_diamond(d, int(y0 + row_h - 1), 41, 1039)
+            rule_with_diamond(d, int(y0 + row_h - 1), 41, 1039, LINE)
 
     # 注意書き
-    d.line([(40, 1245), (1040, 1245)], fill=GOLD, width=3)
-    centered(d, 1287, NOTE, fit_font(d, NOTE, 1000, 32), CORAL)
-    d.line([(40, 1318), (1040, 1318)], fill=GOLD, width=3)
+    d.line([(40, 1245), (1040, 1245)], fill=LINE, width=3)
+    centered(d, 1287, NOTE, fit_font(d, NOTE, 1000, 32), ACC)
+    d.line([(40, 1318), (1040, 1318)], fill=LINE, width=3)
 
     # フッター
-    d.rectangle([0, 1332, W, H], fill=SAND)
+    d.rectangle([0, 1332, W, H], fill=FOOT)
     logo_path = BASE / "logo.png"
     if logo_path.exists():
         logo = Image.open(logo_path).convert("RGBA")
         lh = 92
         logo = logo.resize((int(logo.width * lh / logo.height), lh), Image.LANCZOS)
         img.paste(logo, (48, 1332 + (H - 1332 - lh) // 2), logo)
-    centered(d, 1386, STORES, fit_font(d, STORES, 660, 48), GREEN, cx=710)
+    centered(d, 1386, STORES, fit_font(d, STORES, 660, 48), MAIN, cx=710)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, "JPEG", quality=95)
@@ -260,13 +473,14 @@ def main():
     csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "menu.csv"
     all_rows = load_rows(csv_path)
     rows = select_week(all_rows, today_jst())
-    render(rows, OUT_DIR / "menu.jpg")
+    season = season_of(rows[0][0])
+    render(rows, OUT_DIR / "menu.jpg", season)
     (OUT_DIR / "caption.txt").write_text(caption(rows), encoding="utf-8")
     # 投稿前の「今週分かどうか」の確認に使います
     (OUT_DIR / "week_start.txt").write_text(rows[0][0].isoformat(), encoding="utf-8")
     print(
         f"作成しました: {OUT_DIR / 'menu.jpg'} / {OUT_DIR / 'caption.txt'}"
-        f"（{rows[0][0]}〜{rows[-1][0]}、{len(rows)}日分。menu.csv 全体は{len(all_rows)}日分）"
+        f"（{rows[0][0]}〜{rows[-1][0]}、{len(rows)}日分、季節={season}。menu.csv 全体は{len(all_rows)}日分）"
     )
 
 
