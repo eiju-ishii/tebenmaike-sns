@@ -15,8 +15,8 @@ menu.csv には、2週間分以上をまとめて書いても構いません。
 過ぎた週は、消さなくても無視されます。
 
 画像の色とイラストは、その週の月曜日の月から季節を選んで自動で変わります。
-    3〜5月=春（桜） 6〜8月=夏（ひまわり・朝顔） 9〜11月=秋（紅葉・いちょう） 12〜2月=冬（椿・雪）
-試しに別の季節で作りたいときは、環境変数 SEASON に spring / summer / autumn / winter / standard を指定します。
+    3〜4月=春（桜） 5〜6月=梅雨（紫陽花・雨粒） 7〜8月=夏（ひまわり・太陽） 9〜11月=秋（紅葉・いちょう） 12〜2月=冬（椿・雪）
+試しに別の季節で作りたいときは、環境変数 SEASON に spring / rainy / summer / autumn / winter / standard を指定します。
 """
 import csv
 import math
@@ -45,8 +45,10 @@ THEMES = {
                      bg=(251, 245, 230), accent=(209, 105, 82)),
     "spring": dict(main=(52, 92, 48), line=(226, 170, 186), footer=(248, 222, 230),
                    bg=(254, 246, 247), accent=(214, 108, 140)),
-    "summer": dict(main=(14, 72, 104), line=(116, 186, 210), footer=(206, 234, 243),
-                   bg=(246, 251, 252), accent=(226, 132, 30)),
+    "rainy": dict(main=(52, 62, 118), line=(158, 166, 214), footer=(222, 226, 244),
+                  bg=(247, 248, 253), accent=(112, 96, 176)),
+    "summer": dict(main=(176, 66, 10), line=(246, 182, 40), footer=(255, 222, 110),
+                   bg=(255, 251, 230), accent=(238, 110, 16)),
     "autumn": dict(main=(96, 52, 24), line=(206, 150, 82), footer=(240, 216, 182),
                    bg=(252, 244, 232), accent=(194, 78, 40)),
     "winter": dict(main=(26, 54, 96), line=(150, 176, 206), footer=(216, 228, 242),
@@ -202,10 +204,49 @@ def draw_asagao(d, cx, cy, r, color=(98, 112, 214)):
     d.ellipse([cx - r * 0.16, cy - r * 0.16, cx + r * 0.16, cy + r * 0.16], fill=(255, 255, 255))
 
 
+def draw_sun(d, cx, cy, r):
+    """太陽：丸と三角の光。"""
+    for k in range(12):
+        ang = 30 * k
+        tip = polar(cx, cy, r * 1.0, ang)
+        l = polar(cx, cy, r * 0.66, ang - 11)
+        rr = polar(cx, cy, r * 0.66, ang + 11)
+        d.polygon([l, tip, rr], fill=(250, 170, 20))
+    d.ellipse([cx - r * 0.6, cy - r * 0.6, cx + r * 0.6, cy + r * 0.6], fill=(255, 128, 24))
+    d.ellipse([cx - r * 0.48, cy - r * 0.48, cx + r * 0.48, cy + r * 0.48], fill=(255, 158, 32))
+
+
 def draw_leaf(d, cx, cy, r, ang, color):
     """細長い葉（ang の向きに伸びる）。"""
     px, py = polar(cx, cy, r * 0.5, ang)
     d.polygon(oval(px, py, r * 0.55, r * 0.22, ang), fill=color)
+
+
+def draw_ajisai(d, cx, cy, r, colors=((126, 146, 222), (156, 128, 210), (104, 160, 214))):
+    """紫陽花：小さな4枚花びらの花を丸く集める。"""
+    import random
+    rnd = random.Random(int(cx + cy))
+    for ang in (150, 30):
+        draw_leaf(d, cx, cy + r * 0.35, r * 1.25, ang, (76, 140, 92))
+    pts = [(0, 0)]
+    for ring, n in ((0.45, 6), (0.82, 11)):
+        pts += [(ring * math.cos(2 * math.pi * k / n + ring), ring * math.sin(2 * math.pi * k / n + ring)) for k in range(n)]
+    fr = r * 0.27
+    for x, y in sorted(pts, key=lambda q: q[1]):
+        fx, fy = cx + x * r * 0.85, cy + y * r * 0.85
+        col = colors[rnd.randrange(len(colors))]
+        rot = rnd.uniform(0, 90)
+        for k in range(4):
+            px, py = polar(fx, fy, fr * 0.5, rot + 90 * k)
+            d.polygon(oval(px, py, fr * 0.52, fr * 0.42, rot + 90 * k), fill=col)
+        d.ellipse([fx - fr * 0.12, fy - fr * 0.12, fx + fr * 0.12, fy + fr * 0.12], fill=(246, 246, 255))
+
+
+def draw_drop(d, cx, cy, r, color=(132, 178, 226)):
+    """しずく（上がとがった形）。"""
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color)
+    d.polygon([(cx - r * 0.92, cy - r * 0.38), (cx, cy - r * 2.3), (cx + r * 0.92, cy - r * 0.38)], fill=color)
+    d.ellipse([cx - r * 0.5, cy - r * 0.35, cx - r * 0.15, cy], fill=(236, 244, 252))
 
 
 def draw_momiji(d, cx, cy, r, rot=0, color=(214, 70, 44)):
@@ -268,12 +309,19 @@ def corner_motifs(season, mirror):
             lambda d: draw_petal(d, X(32) * SS, 94 * SS, 12 * SS, 30 * flip),
             lambda d: draw_petal(d, X(176) * SS, 222 * SS, 10 * SS, -40 * flip, (248, 196, 210)),
         ]
+    if season == "rainy":
+        return [
+            lambda d: draw_ajisai(d, X(86) * SS, 160 * SS, 58 * SS),
+            lambda d: draw_drop(d, X(158) * SS, 104 * SS, 13 * SS),
+            lambda d: draw_drop(d, X(34) * SS, 92 * SS, 9 * SS),
+            lambda d: draw_drop(d, X(176) * SS, 214 * SS, 8 * SS),
+        ]
     if season == "summer":
         return [
             lambda d: draw_leaf(d, X(86) * SS, 168 * SS, 70 * SS, 130 if mirror else 50, (78, 146, 64)),
             lambda d: draw_sunflower(d, X(86) * SS, 160 * SS, 60 * SS),
-            lambda d: draw_asagao(d, X(160) * SS, 92 * SS, 27 * SS),
-            lambda d: draw_asagao(d, X(30) * SS, 86 * SS, 15 * SS, (184, 108, 196)),
+            lambda d: draw_sun(d, X(160) * SS, 94 * SS, 34 * SS),
+            lambda d: draw_sunflower(d, X(30) * SS, 88 * SS, 17 * SS),
         ]
     if season == "autumn":
         return [
@@ -310,7 +358,7 @@ def season_of(d: dt.date) -> str:
         if s not in THEMES:
             sys.exit(f"SEASON は {' / '.join(THEMES)} のどれかにしてください（{s!r}）")
         return s
-    return {3: "spring", 4: "spring", 5: "spring", 6: "summer", 7: "summer", 8: "summer",
+    return {3: "spring", 4: "spring", 5: "rainy", 6: "rainy", 7: "summer", 8: "summer",
             9: "autumn", 10: "autumn", 11: "autumn"}.get(d.month, "winter")
 
 
