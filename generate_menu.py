@@ -469,8 +469,25 @@ def render(rows, out_path: Path, season: str = "standard"):
     img.save(out_path, "JPEG", quality=95)
 
 
+def load_notice(monday: dt.date) -> str:
+    """notices.csv に、その週（月曜日の日付）のお知らせがあれば返す。"""
+    path = BASE / "notices.csv"
+    if not path.exists():
+        return ""
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        for i, r in enumerate(csv.DictReader(fh), start=2):
+            try:
+                d = dt.date.fromisoformat((r.get("week_start") or "").strip())
+            except ValueError:
+                sys.exit(f"notices.csv の{i}行目：week_start は 2026-12-21 の形で書いてください")
+            if d - dt.timedelta(days=d.weekday()) == monday:
+                return (r.get("message") or "").strip()
+    return ""
+
+
 def caption(rows) -> str:
     first, last = rows[0][0], rows[-1][0]
+    notice = load_notice(first - dt.timedelta(days=first.weekday()))
     head = f"【今週の日替わり弁当】{first.month}/{first.day}({WEEKDAYS[first.weekday()]})〜{last.month}/{last.day}({WEEKDAYS[last.weekday()]})"
     body = []
     for day, m1, m2 in rows:
@@ -485,6 +502,7 @@ def caption(rows) -> str:
             "お肉とお魚、2品のメインが入った日替わり弁当です🍱",
             "",
             *body,
+            *([notice, ""] if notice else []),
             "※日替わり弁当は平日のみの販売です。",
             "※仕入れ状況等により、内容が変更になる場合があります。",
             "",
