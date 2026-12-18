@@ -9,6 +9,7 @@
     <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#B4471A" flood-opacity=".35"/>
     </filter>
+    <filter id="psh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="6" dy="8" stdDeviation="6" flood-color="#7A3A10" flood-opacity=".25"/></filter>
   </defs>
   <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
   <!-- memo card -->
@@ -18,8 +19,8 @@
   <path d="M692 300 v60 a40 40 0 0 0 40 40 h60z" fill="#FFE2C4"/>
   <!-- lines -->
   <g stroke="#FFC08A" stroke-width="26" stroke-linecap="round">
-    <line x1="270" y1="620" x2="620" y2="620"/>
-    <line x1="270" y1="700" x2="520" y2="700"/>
+    <line x1="270" y1="660" x2="440" y2="660"/>
+    <line x1="270" y1="740" x2="540" y2="740"/>
   </g>
   <!-- lightbulb -->
   <g transform="translate(0,-10)">
@@ -33,5 +34,14 @@
     <line x1="512" y1="120" x2="512" y2="168"/>
     <line x1="318" y1="196" x2="348" y2="232"/>
     <line x1="706" y1="196" x2="676" y2="232"/>
+  </g>
+  <!-- pencil -->
+  <g transform="translate(578,758) rotate(45)" filter="url(#psh)">
+    <path d="M-34 -64 L0 0 L34 -64z" fill="#F7D9B5"/>
+    <path d="M-11 -21 L0 0 L11 -21z" fill="#4A4A5A"/>
+    <rect x="-34" y="-290" width="68" height="230" fill="#3D8BFF"/>
+    <rect x="-34" y="-290" width="22" height="230" fill="#6FA9FF"/>
+    <rect x="-34" y="-326" width="68" height="40" fill="#C9D0E6"/>
+    <path d="M-34 -326 v-24 a34 34 0 0 1 68 0 v24z" fill="#FF8FA3"/>
   </g>
 </svg>
