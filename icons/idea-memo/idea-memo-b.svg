@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E3A8C"/><stop offset="1" stop-color="#151B4A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".5">
+      <stop offset="0" stop-color="#FFE27A" stop-opacity=".55"/><stop offset="1" stop-color="#FFE27A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <circle cx="512" cy="430" r="400" fill="url(#glow)"/>
+  <!-- bulb -->
+  <path d="M512 196 a196 196 0 0 0 -116 354 c22 17 34 40 34 66 v18 h164 v-18 c0 -26 12 -49 34 -66 a196 196 0 0 0 -116 -354z" fill="#FFD93D"/>
+  <rect x="430" y="660" width="164" height="34" rx="17" fill="#E9EDF7"/>
+  <rect x="446" y="704" width="132" height="34" rx="17" fill="#C9D0E6"/>
+  <path d="M474 760 h76 a0 0 0 0 1 0 0 a38 38 0 0 1 -76 0z" fill="#C9D0E6"/>
+  <!-- pencil writing line inside bulb -->
+  <path d="M410 420 q34 -46 68 0 t68 0 t68 0" fill="none" stroke="#151B4A" stroke-width="22" stroke-linecap="round"/>
+  <!-- pencil -->
+  <g transform="rotate(40 700 640)">
+    <rect x="660" y="430" width="80" height="300" rx="12" fill="#FF7A59"/>
+    <rect x="660" y="430" width="80" height="50" rx="12" fill="#FFB3A3"/>
+    <path d="M660 730 h80 l-40 74z" fill="#F7D9B5"/>
+    <path d="M686 780 h28 l-14 24z" fill="#151B4A"/>
+  </g>
+</svg>
