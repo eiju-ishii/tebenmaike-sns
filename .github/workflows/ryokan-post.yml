@@ -1,0 +1,40 @@
+name: 富屋旅館：Instagram と Facebook に投稿する
+
+# 「Run workflow」ボタンを押したときだけ動きます。
+# チェックを入れなければ、投稿せずに接続と内容の確認だけを行います。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "本当に投稿する（オフなら確認するだけ）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ryokan-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ファイルを取得
+        uses: actions/checkout@v4
+
+      - name: Python を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pillow を入れる
+        run: python -m pip install pillow
+
+      - name: 確認する（チェックを入れたときは投稿する）
+        env:
+          META_TOKEN: ${{ secrets.RYOKAN_META_TOKEN || secrets.IG_ACCESS_TOKEN }}
+          PUBLISH: ${{ inputs.publish }}
+          IMAGE_BASE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/ryokan
+        run: python ryokan/post.py
