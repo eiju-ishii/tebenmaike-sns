@@ -86,6 +86,15 @@ python generate_menu.py
 | `generate_post.py` | 随時投稿の画像と投稿文を作るプログラム |
 | `.github/workflows/post-adhoc.yml` | 随時投稿の画像作成と投稿の設定 |
 
+## 富屋旅館の動画の予約投稿
+
+`tomiya/schedule.csv` に日付・動画・投稿文を書くと、その日の夜7時にビジネス富屋旅館の Instagram へリールとして投稿します（食べんまいけの投稿とは別の Secrets を使います）。
+
+- `status` が「準備中」の間は投稿しません。「投稿する」に変えると予約が有効になります。
+- 必要な Secrets：`TOMIYA_IG_ACCESS_TOKEN` と `TOMIYA_IG_USER_ID`
+- 接続の確認：「Actions」→「富屋旅館の動画を Instagram に予約投稿する」→「Run workflow」（投稿はしません）
+- GitHub の都合で、投稿が7時より遅れることがあります。
+
 ## 注意
 
 - リポジトリは**非公開（Private）**にしておくことをおすすめします。

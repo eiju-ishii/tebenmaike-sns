@@ -1,0 +1,77 @@
+name: 富屋旅館の動画を Instagram に予約投稿する
+
+# ・tomiya/schedule.csv で今日の日付が「投稿する」になっている動画を、夜7時（日本時間）に投稿します。
+# ・18:47 に準備を始めて 19:00 まで待ちます。GitHub の遅れに備え、19:23 と 20:23 にも動きます
+#   （すでに投稿済みなら何もしません）。
+# ・「Run workflow」で手動実行すると、旅館アカウントへの接続確認だけを行います（投稿しません）。
+on:
+  schedule:
+    - cron: "47 9 * * *"
+    - cron: "23 10 * * *"
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      video: ${{ steps.plan.outputs.video }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 予定を確認する
+        id: plan
+        run: python post_tomiya.py plan
+      - name: 旅館アカウントとの接続確認（手動のときだけ）
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.TOMIYA_IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.TOMIYA_IG_USER_ID }}
+          BENTO_IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: python post_tomiya.py check
+
+  publish:
+    needs: plan
+    if: github.event_name == 'schedule' && needs.plan.outputs.video != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 公開用のフォルダを作る
+        env:
+          VIDEO: ${{ needs.plan.outputs.video }}
+        run: |
+          mkdir -p site
+          cp "tomiya/$VIDEO" site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: 動画を公開する
+        id: deploy
+        uses: actions/deploy-pages@v4
+      - name: 夜7時に投稿する
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.TOMIYA_IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.TOMIYA_IG_USER_ID }}
+          BENTO_IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: python -u post_tomiya.py publish
