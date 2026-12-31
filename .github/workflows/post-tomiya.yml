@@ -1,12 +1,12 @@
 name: 富屋旅館の動画を Instagram に予約投稿する
 
 # ・tomiya/schedule.csv で今日の日付が「投稿する」になっている動画を、夜7時（日本時間）に投稿します。
-# ・18:47 に準備を始めて 19:00 まで待ちます。GitHub の遅れに備え、19:23 と 20:23 にも動きます
+# ・GitHub の開始は1時間ほど遅れることがあるため、17:27 に準備を始めて 19:00 まで待ちます。予備で 19:23 と 20:23 にも動きます
 #   （すでに投稿済みなら何もしません）。
 # ・「Run workflow」で手動実行すると、旅館アカウントへの接続確認だけを行います（投稿しません）。
 on:
   schedule:
-    - cron: "47 9 * * *"
+    - cron: "27 8 * * *"
     - cron: "23 10 * * *"
     - cron: "23 11 * * *"
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
     needs: plan
     if: github.event_name == 'schedule' && needs.plan.outputs.video != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 130
     permissions:
       contents: read
       pages: write
