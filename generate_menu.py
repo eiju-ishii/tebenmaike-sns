@@ -9,6 +9,7 @@ menu.csv の形式（1行目は見出し、日付は YYYY-MM-DD）:
     date,main1,main2
     2026-12-14,鶏肉のピザ風グリル,赤魚の照り焼き
 曜日は日付から自動で決まるので、手で書く必要はありません。
+お休みの日は main1 に「日替わり休み」と書きます（main2 に理由を書くと「日替わり休み（成人の日）」と表示）。
 
 menu.csv には、2週間分以上をまとめて書いても構いません。
 画像にするのは「今日以降で、いちばん近い週（月〜日）」の分だけです。
@@ -380,6 +381,16 @@ def load_rows(csv_path: Path):
     return rows
 
 
+def is_closed(m1: str) -> bool:
+    """main1 が「日替わり休み」などのお休みの日か。"""
+    return m1.startswith("日替わり休み") or m1 in ("休み", "お休み", "定休日")
+
+
+def closed_text(m1: str, m2: str) -> str:
+    """お休みの日の表示（例: 日替わり休み（成人の日））。"""
+    return f"{m1}（{m2}）" if m2 else m1
+
+
 def fmt_date(d: dt.date) -> str:
     return f"{d.month}/{d.day}（{WEEKDAYS[d.weekday()]}）"
 
@@ -428,7 +439,8 @@ def render(rows, out_path: Path, season: str = "standard"):
     f_dow = font(54)
     # メニュー文字の大きさは全行で同じにする（いちばん長い行が収まる大きさに合わせる）
     size = 46
-    all_lines = [s for _, m1, m2 in rows for s in (m1, m2) if s]
+    all_lines = [s for _, m1, m2 in rows
+                 for s in ([closed_text(m1, m2)] if is_closed(m1) else [m1, m2]) if s]
     while size > 28 and any(text_w(d, s, font(size)) > 840 for s in all_lines):
         size -= 2
     f_menu = font(size)
@@ -442,11 +454,12 @@ def render(rows, out_path: Path, season: str = "standard"):
         d.line([(60, cy - 4), (148, cy - 4)], fill=WHITE, width=2)
         centered(d, cy + 25, WEEKDAYS[day.weekday()], f_dow, WHITE, cx=104)
         # メニュー
-        lines = [s for s in (m1, m2) if s]
+        closed = is_closed(m1)
+        lines = [closed_text(m1, m2)] if closed else [s for s in (m1, m2) if s]
         start = cy - gap * (len(lines) - 1) / 2
         for j, s in enumerate(lines):
             left, t_, r_, b = d.textbbox((0, 0), s, font=f_menu)
-            d.text((190, start + j * gap - (t_ + b) / 2), s, font=f_menu, fill=MAIN)
+            d.text((190, start + j * gap - (t_ + b) / 2), s, font=f_menu, fill=ACC if closed else MAIN)
         if i < n - 1:
             rule_with_diamond(d, int(y0 + row_h - 1), 41, 1039, LINE)
 
@@ -492,9 +505,12 @@ def caption(rows) -> str:
     body = []
     for day, m1, m2 in rows:
         body.append(f"{day.month}/{day.day}({WEEKDAYS[day.weekday()]})")
-        body.append(f"・{m1}")
-        if m2:
-            body.append(f"・{m2}")
+        if is_closed(m1):
+            body.append(f"・{closed_text(m1, m2)}")
+        else:
+            body.append(f"・{m1}")
+            if m2:
+                body.append(f"・{m2}")
         body.append("")
     return "\n".join(
         [
